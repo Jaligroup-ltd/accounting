@@ -38,6 +38,7 @@ SUPER_STAFF_BLOCKED_DOCTYPES = {
 	"Role",
 	"User Permission",
 	"Role Permission for Page and Report",
+	"Custom Role",
 	"DocPerm",
 	"Custom DocPerm",
 	"Has Role",
@@ -58,6 +59,12 @@ SUPER_STAFF_SETTINGS_READ_ONLY = {
 	"Buying Settings",
 	"Stock Settings",
 	"Global Defaults",
+}
+# Doctypes the Company Staff roles do not cover but Super Staff needs.
+# Delete, cancel and amend are still forced off by SUPER_STAFF_DENIED_PERMS.
+SUPER_STAFF_EXTRA_PERMS = {
+	"Bank Reconciliation Tool": {"read": 1, "write": 1},
+	"Bank Statement Import": {"read": 1, "write": 1, "create": 1},
 }
 # Roles whose permissions must never be inherited by Super Staff
 SUPER_STAFF_NEVER_INHERIT = {"System Manager", "Administrator", "All", "Guest"}
@@ -178,6 +185,12 @@ def setup_super_staff():
 		print(f"  Created Role: {SUPER_STAFF_ROLE}")
 
 	merged = _merged_source_perms(_super_staff_source_roles())
+
+	# Add doctypes the Company Staff roles do not cover (bank tools, etc.)
+	for dt, perms in SUPER_STAFF_EXTRA_PERMS.items():
+		row = merged.setdefault(dt, {**{p: 0 for p in SUPER_STAFF_PERMS}, "if_owner": 0})
+		row.update(perms)
+
 	targets = {
 		doctype: src
 		for doctype, src in merged.items()
@@ -201,10 +214,79 @@ def setup_super_staff():
 		if i % 50 == 0:
 			print(f"  Super Staff permissions: {i}/{len(targets)} doctypes processed")
 
-	frappe.clear_cache()
 	print(f"  Super Staff permissions synced ({changed} of {len(targets)} doctypes changed)")
 
+	# Reports and Pages are gated by their own role lists, not by DocPerms
+	sync_super_staff_report_page_access()
 
+	frappe.clear_cache()
+
+
+def sync_super_staff_report_page_access():
+	"""
+	Reports and Pages are gated by their own role lists, not by DocPerms.
+	Give Super Staff every Report and Page the Company Staff roles can open.
+
+	A Custom Role can act as the FULL role list for a report or page, so any
+	Custom Role this function creates also carries the standard roles. Custom
+	Roles someone else made keep their own list and only gain Super Staff.
+	Idempotent.
+	"""
+	source_roles = list(_super_staff_source_roles())
+
+	for target_doctype, field in (("Report", "report"), ("Page", "page")):
+		names = set(
+			frappe.get_all(
+				"Has Role",
+				filters={"parenttype": target_doctype, "role": ["in", source_roles]},
+				pluck="parent",
+			)
+		)
+
+		# Reports/pages where access was granted through an existing Custom Role
+		custom_parents = frappe.get_all(
+			"Has Role",
+			filters={"parenttype": "Custom Role", "role": ["in", source_roles]},
+			pluck="parent",
+		)
+		if custom_parents:
+			names.update(
+				frappe.get_all("Custom Role", filters={"name": ["in", custom_parents]}, pluck=field)
+			)
+
+		changed = 0
+		for name in names:
+			if not name or not frappe.db.exists(target_doctype, name):
+				continue
+
+			standard_roles = frappe.get_all(
+				"Has Role",
+				filters={"parent": name, "parenttype": target_doctype},
+				pluck="role",
+			)
+
+			existing = frappe.db.get_value("Custom Role", {field: name}, "name")
+			doc = frappe.get_doc("Custom Role", existing) if existing else frappe.new_doc("Custom Role")
+			if not existing:
+				doc.set(field, name)
+
+			current = {r.role for r in doc.roles}
+			wanted = set(current)
+			wanted.add(SUPER_STAFF_ROLE)
+			# New, or created by an earlier run (Super Staff only): include the standard roles
+			if not existing or current <= {SUPER_STAFF_ROLE}:
+				wanted.update(standard_roles)
+
+			missing = wanted - current
+			if not missing:
+				continue
+
+			for role in sorted(missing):
+				doc.append("roles", {"role": role})
+			doc.save(ignore_permissions=True)
+			changed += 1
+
+		print(f"  Super Staff {target_doctype} access: {changed} updated")
 def setup_super_staff_role_profile():
 	"""Create the Super Staff Role Profile (the Super Staff role only). Idempotent."""
 	if frappe.db.exists("Role Profile", SUPER_STAFF_ROLE):

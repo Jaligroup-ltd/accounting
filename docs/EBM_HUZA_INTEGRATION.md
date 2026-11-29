@@ -26,7 +26,7 @@ jalipartners (Frappe app, runs inside the bench)
 Design rules:
 
 - Secrets (Huza token, SMS credentials) stay on the server in `.env`. The browser never sees them.
-- The Huza invoice is the fiscal record. Anything that happens after Huza accepts the invoice (saving the number, SMS, email) must never make the invoice look failed, and must never cause the same invoice number to be reused.
+- The Huza invoice is the fiscal record. Anything that happens after Huza accepts the invoice (saving the number and id, SMS, email) must never make the invoice look failed, and must never cause the same invoice number to be reused.
 - ERPNext is the source of truth for prices and tax **amounts on invoices**. Huza is the source of truth for EBM codes (classification, packaging, quantity unit, tax type, insurance fields).
 
 ---
@@ -42,7 +42,8 @@ All paths are relative to `apps/jalipartners/jalipartners/`.
 | `intouch_sms.py` | Intouch SMS client (`send_sms`) |
 | `ebm_tax_setup.py` | CLI helpers: create EBM tax templates per company, verify what ERPNext picks for an item |
 | `patches/add_ebm_fields_to_sales_invoice.py` | Creates the `custom_ebm_invoice_number` custom field |
-| `patches.txt` | Registers the patch under `[post_model_sync]` |
+| `patches/add_ebm_invoice_id_to_sales_invoice.py` | Creates the `custom_ebm_invoice_id` custom field and removes the unused `custom_ebm_invoice_sdc_id` |
+| `patches.txt` | Registers both patches under `[post_model_sync]` |
 | `public/js/item_list.js` | "Sync from Huza" menu entry (Item list) |
 | `public/js/sales_invoice.js` | "Generate EBM Invoice" menu entry and dialog (Sales Invoice form) |
 | `hooks.py` | Wires the JS files and the cancel guard |
@@ -103,21 +104,28 @@ Gotchas:
 - **Restart after every change** (stop and start `bench start`, or restart supervisor). The web process and the background workers only read `.env` when they start.
 - **Docker:** `.env` is not read from inside containers. Pass the same variables with `env_file:` / `environment:` on the backend, worker and scheduler services.
 - `chmod 600 .env` and keep it out of git.
+- **Removed settings:** `TINYURL_API_TOKEN` and `TINYURL_DOMAIN` are no longer read (the receipt link is no longer shortened). Delete them from `.env` if present.
 
 ---
 
 ## 4. Data model change
 
-One custom field on **Sales Invoice**, created by the patch:
+Custom fields on **Sales Invoice**, created by the patches:
 
 | Field | Type | Flags |
 |---|---|---|
 | `custom_ebm_section` | Section Break (collapsible, after `remarks`) | |
 | `custom_ebm_invoice_number` | Data | read only, **no copy**, allow on submit |
+| `custom_ebm_invoice_id` | Data | read only, **no copy**, allow on submit, after `custom_ebm_invoice_number` |
 
-Purpose: remember that an invoice was already registered in Huza (idempotency), and show the number on the form. `no_copy` matters: Duplicate and Amend must not carry the number over.
+Purpose:
 
-The patch also deletes two fields from an earlier design (`custom_ebm_generated_at`, `custom_ebm_response`) if they exist. It is safe to run more than once.
+- `custom_ebm_invoice_number` is the **EBM invoice number**: the numeric suffix of the receipt file name returned by Huza (`.../ebm-receipts/receipt_6737.pdf` gives `6737`). It also remembers that an invoice was already registered in Huza (idempotency), is shown on the form, and is the invoice number used in the VAT annexure.
+- `custom_ebm_invoice_id` is the invoice id returned by Huza in the response (`data.id`). It is stored as text.
+- Both fields are read only and are written by the integration with `db_set`, which is allowed on a submitted document. Because they are normal custom fields, the standard Sales Invoice REST API returns them (see section 7).
+- `no_copy` matters: Duplicate and Amend must not carry the values over.
+
+The first patch also deletes two fields from an earlier design (`custom_ebm_generated_at`, `custom_ebm_response`) if they exist. The second patch also deletes `custom_ebm_invoice_sdc_id` if it exists (the SDC id is not stored). Both patches are safe to run more than once.
 
 Install and register:
 
@@ -125,15 +133,17 @@ Install and register:
 # patches.txt
 [post_model_sync]
 jalipartners.patches.add_ebm_fields_to_sales_invoice
+jalipartners.patches.add_ebm_invoice_id_to_sales_invoice
 ```
 
 ```bash
 bench --site <site> migrate
 # or, immediately on one site:
 bench --site <site> execute jalipartners.patches.add_ebm_fields_to_sales_invoice.execute
+bench --site <site> execute jalipartners.patches.add_ebm_invoice_id_to_sales_invoice.execute
 ```
 
-The invoice number counter is a standard Frappe naming series row (`tabSeries`, key `EBM-INV-`). No new doctype or table is created.
+The invoice number counter is a standard Frappe naming series row (`tabSeries`, key `EBM-INV-`). It supplies the `invoice_number` that is sent to Huza (section 7). No new doctype or table is created.
 
 No custom fields are added to **Item**. EBM codes are re-read from Huza when an invoice is generated.
 
@@ -244,19 +254,26 @@ The dialog always opens. Field values are prefilled from the Customer.
 ### Server flow (`huza_ebm.generate_ebm_invoice`)
 
 ```
-1. Check custom_ebm_invoice_number column exists
+1. Check that the custom_ebm_invoice_number and custom_ebm_invoice_id columns exist
 2. Lock the Sales Invoice row (SELECT ... FOR UPDATE)
 3. Permission check ("submit"), then _validate:
      docstatus = 1, not a return, no EBM number yet, invoice currency = company currency
 4. _resolve_party        -> phone, TIN, purchase code (throws on bad values)
 5. _check_notifications  -> valid email / INTOUCH_* configured, BEFORE contacting Huza
 6. Fetch all Huza items, build {itemCd: item}
-7. invoice_number = next value of series EBM-INV-
+7. invoice_number = next value of series EBM-INV-   (the number we send to Huza)
 8. _build_payload        -> validates items exist in Huza and totals reconcile
 9. POST {HUZA_BASE_URL}/invoices
-10. On success: commit, save custom_ebm_invoice_number, add timeline comment (with receipt link)
-11. Send SMS / email (never raises), add timeline comment, commit
-12. Return { invoice_number, notifications, receipt_link }
+10. On success:
+      ebm_id     = data.id from the response (or a top-level id)
+      ebm_number = numeric suffix of the receipt link (receipt_6737.pdf -> 6737)
+        - link missing or unreadable: use the number we sent, log "Huza EBM receipt number missing"
+        - differs from the number we sent: log "Huza EBM number differs from series"
+          and move the series up to at least that number
+      commit, then save custom_ebm_invoice_number and custom_ebm_invoice_id in one db_set,
+      add timeline comment (with receipt link)
+11. Send SMS / email with ebm_number (never raises), add timeline comment, commit
+12. Return { invoice_number (the EBM number), invoice_id, notifications, receipt_link }
 ```
 
 Anything that throws before step 9 rolls back, including the number taken in step 7, so no number is wasted.
@@ -272,7 +289,8 @@ jalipartners.huza_ebm.generate_ebm_invoice(
     sales_invoice, purchase_code=None, customer_tin=None,
     customer_phone=None, customer_email=None, send_sms=0, send_email=0,
 ) -> {
-    "invoice_number": int,
+    "invoice_number": int,          # the EBM number read from the receipt link
+    "invoice_id": str|None,         # data.id from the Huza response
     "notifications": {"sms": {"ok": bool, "error": str|None},     # only requested channels
                       "email": {"ok": bool, "error": str|None}},
     "receipt_link": str|None,
@@ -281,13 +299,35 @@ jalipartners.huza_ebm.generate_ebm_invoice(
 
 ### Invoice numbering
 
-`getseries("EBM-INV-", 1)` returns the next integer (atomic, row-locked). **Seed it before the first real invoice** with the highest `invoice_number` already used in Huza (other systems may also issue numbers there):
+Two numbers are involved:
+
+- **Series number:** `getseries("EBM-INV-", 1)` returns the next integer (atomic, row-locked). It is the `invoice_number` we send to Huza.
+- **EBM invoice number:** the numeric suffix of the receipt file name Huza returns. This is what is stored in `custom_ebm_invoice_number`, shown on the form, included in the SMS and email, and used in the VAT annexure.
+
+Normally the two are equal. If they differ, the receipt number wins, the difference is logged (`Huza EBM number differs from series`) and the series is moved up so the next number cannot collide. If the receipt link is missing or has an unexpected shape, the series number is stored and `Huza EBM receipt number missing` is logged for someone to verify.
+
+**Seed the series before the first real invoice** with the highest `invoice_number` already used in Huza (other systems may also issue numbers there):
 
 ```python
 # bench --site <site> console
 frappe.db.sql("update `tabSeries` set current=%s where name='EBM-INV-'", 6722)  # or insert if the row is missing
 frappe.db.commit()
 ```
+
+### Reading the EBM data through the REST API
+
+Both EBM fields are ordinary custom fields on Sales Invoice, so the standard API returns them:
+
+```
+GET /api/resource/Sales Invoice/<name>
+    -> the full document, including custom_ebm_invoice_number and custom_ebm_invoice_id
+
+GET /api/resource/Sales Invoice?fields=["name","customer","posting_date","grand_total","custom_ebm_invoice_number","custom_ebm_invoice_id"]&filters=[["custom_ebm_invoice_number","is","set"]]&limit_page_length=100
+```
+
+- List calls return only the fields named in `fields`.
+- Authenticate with `Authorization: token <api_key>:<api_secret>`. The user needs read permission on Sales Invoice.
+- The receipt link is not a field. It is only in the timeline comment.
 
 ---
 
@@ -315,7 +355,7 @@ frappe.db.commit()
 | `registrant_*`, `modifier_*` | `"SYSTEM"` |
 | `print_size` | `"A4"` |
 | `report_number` | `random.randint(100000, 999999999)` |
-| `invoice_number` | series value (integer) |
+| `invoice_number` | series value (integer), see "Invoice numbering" in section 7 |
 
 All money values are strings with two decimals.
 
@@ -343,9 +383,10 @@ Rates come from the constant `TAX_RATE = {"A": 0, "B": 18, "C": 0, "D": 0}` in `
 
 ### Response handling
 
-- **Success:** HTTP < 400 and `status` is `true` (or `"Success"`). The receipt URL is in `data.file_path`.
+- **Success:** HTTP < 400 and `status` is `true` (or `"Success"`). The receipt URL is in `data.file_path` and the invoice id in `data.id`. The EBM number is read from the file name of the receipt URL.
 - **Rejected:** logged in the Error Log as `Huza EBM rejected: <invoice>` with Huza's reply and the exact payload. The user sees Huza's message.
-- **Timeout / connection error:** logged as `Huza EBM no response: <invoice>` with the payload. The invoice **may** be registered. The message gives the invoice number so the user can check Huza before retrying.
+- **Timeout / connection error:** logged as `Huza EBM no response: <invoice>` with the payload. The invoice **may** be registered. The message gives the series number we sent so the user can check Huza before retrying.
+- **Accepted, but the number or id could not be read:** logged as `Huza EBM receipt number missing: <invoice>` (series number is stored instead). If `data.id` is absent, `custom_ebm_invoice_id` stays empty and the invoice is not treated as failed.
 
 Errors seen during development:
 
@@ -360,14 +401,14 @@ Errors seen during development:
 
 Run only after Huza accepted the invoice and the number was saved. They never raise: a failed notification is reported to the user (orange popup) and written to the invoice timeline, and the invoice stays registered.
 
-The **receipt link** (`data.file_path`) is the content of both messages. If a notification is requested and Huza returned no link, it is reported as failed with "Huza did not return a receipt link".
+The **receipt link** (`data.file_path`) is the content of both messages. The full link is sent in both: there is no URL shortener. If a notification is requested and Huza returned no link, it is reported as failed with "Huza did not return a receipt link".
 
 **SMS** (`intouch_sms.send_sms`):
 
 - `POST INTOUCH_SEND_SMS_URL`, multipart form: `recipients` (local format `07XXXXXXXX`), `sender`, `message`.
 - Auth: HTTP Basic with `INTOUCH_USERNAME` / `INTOUCH_PASSWORD` (assumption based on the sample curl; adjust if Intouch expects form fields).
 - Success: `success: true`. Failure: the error is read from `response[0].errors.error` (for example `Invalid Sender`).
-- Text: `<Company>: invoice no. <n>, <currency> <total>. View: <link>`
+- Text: `<Company>: invoice no. <EBM number>, <currency> <total>. View: <full link>`. With the full link, a long company name can push the message into two SMS segments.
 
 **Email** (`frappe.sendmail`, `now=True`):
 
@@ -379,14 +420,15 @@ The **receipt link** (`data.file_path`) is the content of both messages. If a no
 ## 10. Deployment checklist
 
 1. Deploy the code, add the `.env` values, `bench pip install python-dotenv` if missing.
-2. `bench --site <site> migrate` (runs the patch) and confirm:
-   `frappe.db.has_column("Sales Invoice", "custom_ebm_invoice_number")` is `True`.
+2. `bench --site <site> migrate` (runs both patches) and confirm that
+   `frappe.db.has_column("Sales Invoice", "custom_ebm_invoice_number")` and `frappe.db.has_column("Sales Invoice", "custom_ebm_invoice_id")` are `True`.
 3. For each company that issues EBM invoices: run `setup_ebm_tax_templates` (section 6), then set the company's default Sales Taxes and Charges template.
 4. `bench build --app jalipartners`, `bench --site <site> clear-cache`, restart the bench (web, workers, scheduler).
 5. Run **Sync from Huza**, then check one item with `check_item_taxes`.
 6. Seed the `EBM-INV-` counter (section 7).
 7. Make sure a worker is running for the `long` queue (item sync) and an outgoing Email Account is configured (email).
 8. Production: Huza must return a public receipt URL (or set `HUZA_RECEIPT_BASE_URL`), and `HUZA_BASE_URL` must use HTTPS.
+9. Remove `TINYURL_API_TOKEN` and `TINYURL_DOMAIN` from `.env` if present.
 
 ---
 
@@ -394,10 +436,11 @@ The **receipt link** (`data.file_path`) is the content of both messages. If a no
 
 1. Create a Sales Invoice for the company that has the EBM templates, using a **synced** item (one with the `... - <company>` template). The row's Item Tax Template should fill automatically, with VAT at 18% for a B item.
 2. Submit it, open `...`, click **Generate EBM Invoice**, fill the dialog.
-3. Expect: green alert, banner with the EBM number, timeline comments (generated with receipt link, SMS/email results).
+3. Expect: green alert, banner with the EBM number, timeline comments (generated with receipt link, SMS/email results). The number must equal the suffix of the receipt file name, and `custom_ebm_invoice_id` must be filled.
 4. Compare the invoice in Huza: totals match, tax on a B line equals `inclusive amount x 18 / 118`.
 5. Negative tests: unsynced item, missing phone, company customer with purchase code `000000`, second click on the same invoice (must be refused), unreachable Huza (number must not be consumed on a rejection).
-6. SMS in isolation: `from jalipartners.intouch_sms import send_sms; print(send_sms("+250...", "test"))` returns `(True, None)` on success.
+6. REST API: `GET /api/resource/Sales Invoice/<name>` returns `custom_ebm_invoice_number` and `custom_ebm_invoice_id` for the invoice you just generated.
+7. SMS in isolation: `from jalipartners.intouch_sms import send_sms; print(send_sms("+250...", "test"))` returns `(True, None)` on success.
 
 ---
 
@@ -408,7 +451,7 @@ The **receipt link** (`data.file_path`) is the content of both messages. If a no
 | Menu entry missing on the Item list | Hook registered under `doctype_js` instead of `doctype_list_js` | Fix `hooks.py`, `bench build`, `clear-cache`, restart, hard refresh |
 | Menu entry missing on a Sales Invoice | JS not registered, invoice not submitted, is a return, or already has an EBM number | Check `doctype_js`; check the browser console for errors |
 | `No module named 'jalipartners.intouch_sms'` | File missing or in the wrong folder | It must be `jalipartners/jalipartners/intouch_sms.py` |
-| `Unknown column 'custom_ebm_invoice_number'` | Patch not run | Run the patch (section 4). Do not click Generate again for an invoice Huza already accepted: record its number first. |
+| `Unknown column 'custom_ebm_invoice_number'` or `'custom_ebm_invoice_id'` | A patch was not run | Run both patches (section 4). Do not click Generate again for an invoice Huza already accepted: record its number first. |
 | `ModuleNotFoundError` for the patch | Patch file or `patches/__init__.py` missing | Create it at `jalipartners/patches/` |
 | Item Tax Template empty on invoice rows | No template for the invoice's company, template disabled, or a Tax Category set on the item row | `check_item_taxes`; run `setup_ebm_tax_templates`; re-sync; re-select the item |
 | `Could not find Price List: StandardSelling` | `.env` value not quoted | `HUZA_PRICE_LIST="Standard Selling"`, restart |
@@ -418,8 +461,10 @@ The **receipt link** (`data.file_path`) is the content of both messages. If a no
 | SMS fails with `Invalid Sender` | `INTOUCH_SENDER` is not a registered sender id | Use the id registered with Intouch |
 | Email fails | No outgoing Email Account | Configure one in ERPNext |
 | Customers get a `localhost` link | Huza returns its internal URL | Fix Huza's public URL or set `HUZA_RECEIPT_BASE_URL` |
+| Stored EBM number is not the receipt number | Receipt link missing or in an unexpected shape (series number was used) | Check the Error Log entry `Huza EBM receipt number missing`, compare with the receipt in Huza, correct the field |
+| `custom_ebm_invoice_id` is empty | The response has no `data.id` | Check a real Huza success response and adjust `_response_id` in `huza_ebm.py` |
 
-Where to look: **Error Log** (titles `Huza EBM rejected`, `Huza EBM no response`, `Huza item sync failed`, `Intouch SMS rejected`, `EBM notification failed`), `frappe-bench/logs/worker.log` and `worker.error.log`, and the Sales Invoice timeline.
+Where to look: **Error Log** (titles `Huza EBM rejected`, `Huza EBM no response`, `Huza EBM receipt number missing`, `Huza EBM number differs from series`, `EBM series could not be advanced`, `Huza item sync failed`, `Intouch SMS rejected`, `EBM notification failed`), `frappe-bench/logs/worker.log` and `worker.error.log`, and the Sales Invoice timeline.
 
 ---
 
@@ -440,10 +485,12 @@ Where to look: **Error Log** (titles `Huza EBM rejected`, `Huza EBM no response`
 - **Payment Entry** trigger is not implemented. The feature works at Sales Invoice level.
 - **Suppliers / Purchase Invoices** are not covered.
 - **Lost response recovery** is manual. After a timeout there is no automatic "query Huza before retrying".
-- **Number collisions:** `invoice_number` and `report_number` are generated by us. The counter must be seeded above any number issued elsewhere, and `report_number` is random (collision is unlikely but not impossible).
+- **Number collisions:** the `invoice_number` we send and `report_number` are generated by us. The counter must be seeded above any number issued elsewhere, and `report_number` is random (collision is unlikely but not impossible). The stored EBM number comes from the receipt file name, so it depends on Huza keeping the number in the file name.
 - **Tax rates** are constants and must be checked against the RRA tables. Tax category per item cannot differ between companies.
 - **Intouch authentication** (HTTP Basic) is an assumption.
 - **Item sync** reads the full Huza item list each time (no pagination or caching) and never deletes items.
-- **Huza receipt data** (SDC id, signature) is not stored in ERPNext. Only the number and the link (timeline) are kept.
+- **Huza receipt data:** the EBM number and the invoice id are stored as Sales Invoice fields. The receipt link is kept only in the timeline comment. The SDC id and the signature are not stored.
+- **Response key:** `custom_ebm_invoice_id` assumes the id is in `data.id` (or a top-level `id`). Confirm against a real success response.
+- **Existing invoices:** invoices generated before the receipt-number change hold the series number, and have no `custom_ebm_invoice_id`. A one-off patch can compare them with the receipt link in the timeline comment.
 - **Multi-currency** invoices are refused (company currency only).
 - Business decision pending for each company: whether prices are tax-inclusive. With the "EBM VAT" template, ERPNext adds VAT on top of the item price. To sell at the inclusive price, tick **Is this Tax included in Basic Rate?** on the VAT row of that template. The code handles both cases.

@@ -48,11 +48,12 @@ def _phone(raw):
 @frappe.whitelist()
 def generate_ebm_invoice(sales_invoice, purchase_code=None, customer_tin=None, customer_phone=None,
                          customer_email=None, send_sms=0, send_email=0):
-    if not frappe.db.has_column("Sales Invoice", "custom_ebm_invoice_number"):
-        frappe.throw(_(
-            "The 'EBM Invoice Number' field is missing on Sales Invoice. "
-            "Ask an administrator to run the jalipartners EBM field patch."
-        ))
+    for fieldname in ("custom_ebm_invoice_number", "custom_ebm_invoice_id"):
+        if not frappe.db.has_column("Sales Invoice", fieldname):
+            frappe.throw(_(
+                "The EBM fields are missing on Sales Invoice ({0}). "
+                "Ask an administrator to run the jalipartners EBM field patches."
+            ).format(fieldname))
 
     want_sms, want_email = cint(send_sms), cint(send_email)
 
@@ -87,12 +88,32 @@ def generate_ebm_invoice(sales_invoice, purchase_code=None, customer_tin=None, c
         frappe.throw(_("Huza rejected the invoice: {0}").format(msg or f"HTTP {status_code}"))
 
     link = _receipt_link(body)
+    ebm_id = _response_id(body)
+
+    # The EBM invoice number is the numeric suffix of the receipt file name
+    # (.../receipt_6737.pdf -> 6737). Fall back to the number we sent if it cannot be read.
+    ebm_number = _receipt_number(link)
+    if ebm_number is None:
+        frappe.log_error(
+            f"Could not read the EBM number from the receipt link: {link!r}\nUsing sent number {invoice_number}",
+            f"Huza EBM receipt number missing: {doc.name}",
+        )
+        ebm_number = invoice_number
+    elif ebm_number != invoice_number:
+        frappe.log_error(
+            f"Sent invoice_number {invoice_number}, Huza receipt shows {ebm_number}",
+            f"Huza EBM number differs from series: {doc.name}",
+        )
+        _advance_series(ebm_number)
 
     # Huza accepted it: make sure this invoice number is never reused, even if saving below fails
     frappe.db.commit()
     try:
-        doc.db_set("custom_ebm_invoice_number", str(invoice_number), update_modified=False)
-        comment = _("EBM invoice {0} generated in Huza").format(invoice_number)
+        doc.db_set({
+            "custom_ebm_invoice_number": str(ebm_number),
+            "custom_ebm_invoice_id": ebm_id,
+        }, update_modified=False)
+        comment = _("EBM invoice {0} generated in Huza").format(ebm_number)
         if link:
             comment += f' (<a href="{escape(link)}" target="_blank">{_("receipt")}</a>)'
         doc.add_comment("Info", comment)
@@ -100,15 +121,20 @@ def generate_ebm_invoice(sales_invoice, purchase_code=None, customer_tin=None, c
     except Exception:
         frappe.log_error(
             frappe.get_traceback(),
-            f"EBM invoice {invoice_number} registered in Huza but not saved: {doc.name}",
+            f"EBM invoice {ebm_number} registered in Huza but not saved: {doc.name}",
         )
         frappe.throw(_(
             "Huza registered EBM invoice {0}, but it could not be saved on this Sales Invoice. "
             "Do not send it again. Contact an administrator."
-        ).format(invoice_number))
+        ).format(ebm_number))
 
-    notifications = _notify(doc, invoice_number, payload["total"], phone, email, want_sms, want_email, link)
-    return {"invoice_number": invoice_number, "notifications": notifications, "receipt_link": link}
+    notifications = _notify(doc, ebm_number, payload["total"], phone, email, want_sms, want_email, link)
+    return {
+        "invoice_number": ebm_number,
+        "invoice_id": ebm_id,
+        "notifications": notifications,
+        "receipt_link": link,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -326,27 +352,34 @@ def _receipt_link(body):
     return link
 
 
-def _shorten_link(link):
-    """Shorten the receipt URL with TinyURL (used for the SMS only).
-    Returns the original link if TinyURL is not configured or fails, so the SMS is never blocked."""
-    token = os.environ.get("TINYURL_API_TOKEN")
-    if not token:
-        return link
+def _receipt_number(link):
+    """EBM invoice number = numeric suffix of the receipt file name.
+    https://host/ebm-receipts/receipt_6737.pdf -> 6737. Returns None if it cannot be read."""
+    if not link:
+        return None
+    name = urlparse(link).path.rsplit("/", 1)[-1]
+    m = re.search(r"(\d+)(?=\.[A-Za-z0-9]+$)", name)
+    return int(m.group(1)) if m else None
+
+
+def _response_id(body):
+    """The Huza invoice id from the response (data.id, or a top-level id). Stored as text."""
+    data = body.get("data") if isinstance(body, dict) else None
+    value = data.get("id") if isinstance(data, dict) else None
+    if value in (None, "") and isinstance(body, dict):
+        value = body.get("id")
+    return str(value) if value not in (None, "") else None
+
+
+def _advance_series(number):
+    """Make sure the next series number is above a number Huza has already issued. Never raises."""
     try:
-        r = requests.post(
-            "https://api.tinyurl.com/create",
-            json={"url": link, "domain": os.environ.get("TINYURL_DOMAIN", "tinyurl.com")},
-            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-            timeout=10,
+        frappe.db.sql(
+            "update `tabSeries` set `current` = greatest(`current`, %s) where `name` = %s",
+            (cint(number), SERIES_KEY),
         )
-        body = r.json()
-        short = (body.get("data") or {}).get("tiny_url") if isinstance(body, dict) else None
-        if r.status_code < 400 and short:
-            return short
-        frappe.log_error(f"HTTP {r.status_code}\n{r.text[:500]}", "TinyURL rejected")
     except Exception:
-        frappe.log_error(frappe.get_traceback(), "TinyURL request failed")
-    return link
+        frappe.log_error(frappe.get_traceback(), "EBM series could not be advanced")
 
 
 def _sms_text(doc, invoice_number, total, link):
@@ -414,8 +447,7 @@ def _notify(doc, invoice_number, total, phone, email, want_sms, want_email, link
                 notes.append(f"{label} not sent: {error}")
     else:
         if want_sms:
-            sms_link = _shorten_link(link)  # SMS gets the short link, email keeps the full one
-            ok, error = _safe(send_sms, phone, _sms_text(doc, invoice_number, total, sms_link))
+            ok, error = _safe(send_sms, phone, _sms_text(doc, invoice_number, total, link))
             result["sms"] = {"ok": ok, "error": error}
             notes.append(f"SMS sent to {phone}" if ok else f"SMS failed: {error}")
         if want_email:
