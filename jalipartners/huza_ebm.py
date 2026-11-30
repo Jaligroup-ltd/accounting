@@ -24,6 +24,21 @@ def _money(v):
     return f"{flt(v):.2f}"
 
 
+def inclusive_line_amount(net, qty, rate, exclusive):
+    """(unit price, line amount), both tax-inclusive, as sent to EBM for one invoice line.
+    `exclusive`: the invoice adds tax on top, so `net` excludes tax; otherwise `net` already includes it.
+    Shared with the VAT annexure so its amounts match the EBM receipts."""
+    net, qty = flt(net), flt(qty)
+    gross = flt(net * (1 + rate / 100), 2) if exclusive else flt(net, 2)
+    unit = flt(gross / qty, 2) if qty else 0.0
+    return unit, flt(unit * qty, 2)  # keep unit price x quantity = amount exactly
+
+
+def inclusive_tax(gross, rate):
+    """Tax contained in a tax-inclusive amount: gross x rate / (100 + rate)."""
+    return flt(flt(gross) * rate / (100 + rate), 2)
+
+
 def _digits(s):
     return re.sub(r"\D", "", s or "")
 
@@ -219,10 +234,7 @@ def _build_payload(doc, huza_items, invoice_number, phone, tin, purchase_code):
             frappe.throw(_("Unknown EBM tax code '{0}' on item {1}").format(code, it.item_code))
         rate = TAX_RATE[code]
         qty = flt(it.qty)
-        net = flt(it.net_amount)
-        gross = flt(net * (1 + rate / 100), 2) if exclusive else flt(net, 2)
-        unit = flt(gross / qty, 2) if qty else 0.0
-        gross = flt(unit * qty, 2)  # keep unit price x quantity = amount exactly
+        unit, gross = inclusive_line_amount(it.net_amount, qty, rate, exclusive)
         rows.append({"h": h, "code": code, "rate": rate, "qty": qty, "unit": unit, "gross": gross, "tax": 0.0})
 
     # 2. Tax per tax code from the group total: tax = inclusive amount x rate / (100 + rate).
@@ -232,7 +244,7 @@ def _build_payload(doc, huza_items, invoice_number, phone, tin, purchase_code):
         groups.setdefault(r["code"], []).append(r)
     for code, group in groups.items():
         rate = TAX_RATE[code]
-        group_tax = flt(sum(r["gross"] for r in group) * rate / (100 + rate), 2)
+        group_tax = inclusive_tax(sum(r["gross"] for r in group), rate)
         allocated = 0.0
         for r in group[:-1]:
             r["tax"] = flt(r["gross"] * rate / (100 + rate), 2)

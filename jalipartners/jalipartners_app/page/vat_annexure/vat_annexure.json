@@ -1,0 +1,28 @@
+{
+ "content": null,
+ "creation": "2026-11-30 12:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "icon": "file",
+ "idx": 0,
+ "modified": "2026-11-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Jalipartners App",
+ "name": "vat-annexure",
+ "owner": "Administrator",
+ "page_name": "vat-annexure",
+ "roles": [
+  {"role": "System Manager"},
+  {"role": "Accounts Manager"},
+  {"role": "Accounts User"},
+  {"role": "Super Admin"},
+  {"role": "Super Staff"},
+  {"role": "Company Admin"},
+  {"role": "Company Staff"}
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "VAT Annexure"
+}

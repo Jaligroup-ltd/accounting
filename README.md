@@ -54,6 +54,9 @@ importable path is `jalipartners.<module>`
 | `bank_credentials_api.py` | Serves bank portal and mailbox logins to the scraper services: `ping`, `get_credentials`, `get_fingerprints` ([docs](docs/bank-credentials.md)) |
 | `cash_coding.py` | Bulk coding of bank statement lines: `get_uncoded_transactions`, `bulk_cash_code` ([docs](docs/bank-reconciliation.md)) |
 | `bank_reconciliation_transfer.py` | Creates or finds the Internal Transfer Payment Entry and allocates it to the bank transaction ([docs](docs/bank-reconciliation.md)) |
+| `vat_annexure/` | RRA VAT Annexure: one module per workbook sheet (`sales.py`; purchases to come), shared `common.py` + `workbook.py`, `.xlsm` export from `data/VatAnnexure.xlsm` ([docs](docs/vat-annexure.md)) |
+| `jalipartners_app/page/vat_annexure/` | The **VAT Annexure** desk page (`/app/vat-annexure`): sheet + company + period, View, Export ([docs](docs/vat-annexure.md)) |
+| `setup/workspace_links.py` | `after_migrate`: adds the VAT Annexure page to the Accounting workspace |
 | `setup/user_customization.py` | Property Setters making Role Profile mandatory + filtered |
 | `modules.txt` / `patches.txt` | Frappe module registry and patch list |
 | `public/js/company_restriction.js` | Auto-sets user's company on forms, hides the field |
