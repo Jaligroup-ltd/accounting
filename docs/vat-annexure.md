@@ -88,7 +88,7 @@ Column kinds (how values are written and shown):
 
 | Col | Field                   | Source                                                                                             |
 | --- | ----------------------- | -------------------------------------------------------------------------------------------------- |
-| A   | Buyer TIN               | Invoice `tax_id`, else Customer `tax_id`; blank unless 9 digits (RRA's macro then fills 999999999) |
+| A   | Buyer TIN               | Company: invoice `tax_id`, else Customer `tax_id`. Individual: its TIN if 9 digits, else the last 9 digits of the mobile number (`0788123456` → `788123456`; invoice `contact_mobile`, else Customer `mobile_no`), same as the EBM receipt. Blank when none is valid (RRA's macro then fills 999999999) |
 | B   | Buyer name              | `customer_name`                                                                                    |
 | C   | Nature of goods         | Distinct item names, comma-separated, max 200 characters                                           |
 | D   | Invoice no              | `custom_ebm_invoice_number`                                                                        |

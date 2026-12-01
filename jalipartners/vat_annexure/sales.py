@@ -53,7 +53,7 @@ def build(company, from_date, to_date):
         "Sales Invoice",
         filters={"company": company, "docstatus": 1, "posting_date": ["between", [from_date, to_date]]},
         fields=[
-            "name", "posting_date", "customer", "customer_name", "tax_id", "is_return",
+            "name", "posting_date", "customer", "customer_name", "tax_id", "contact_mobile", "is_return",
             "custom_ebm_invoice_number", "base_total_taxes_and_charges", "base_grand_total",
         ],
         order_by="posting_date asc, name asc",
@@ -97,20 +97,38 @@ def _rows(company, invoices, warnings):
         items_by_invoice.setdefault(it.parent, []).append(it)
 
     template_codes = _template_codes(company)
-    customer_tins = dict(frappe.get_all(
+    customers = {c.name: c for c in frappe.get_all(
         "Customer",
         filters={"name": ["in", list({si.customer for si in invoices})]},
-        fields=["name", "tax_id"],
-        as_list=True,
-    ))
+        fields=["name", "customer_type", "tax_id", "mobile_no"],
+    )}
 
     return [
-        _row(si, items_by_invoice.get(si.name, []), template_codes, customer_tins.get(si.customer), warnings)
+        _row(si, items_by_invoice.get(si.name, []), template_codes, customers.get(si.customer), warnings)
         for si in invoices
     ]
 
 
-def _row(si, lines, template_codes, customer_tin, warnings):
+def _buyer_tin(si, customer, warnings):
+    """Company: its TIN. Individual: its TIN if it has one, else the last 9 digits of the phone
+    (07xx xxx xxx -> 7xxxxxxxx), the same rule huza_ebm uses for the EBM receipt."""
+    customer = customer or frappe._dict()
+    raw_tin = si.tax_id or customer.tax_id
+    if customer.customer_type != "Individual" or len(re.sub(r"\D", "", raw_tin or "")) == 9:
+        return tin_or_blank(raw_tin, si.name, warnings)
+
+    phone = re.sub(r"\D", "", si.contact_mobile or customer.mobile_no or "")[-9:]
+    if len(phone) == 9 and phone.startswith("7"):
+        return phone
+    message = _(
+        "Individual customer {0} has no valid mobile number (07...); buyer TIN left blank on their invoices."
+    ).format(si.customer_name)
+    if message not in warnings:  # once per customer, not once per invoice
+        warnings.append(message)
+    return ""
+
+
+def _row(si, lines, template_codes, customer, warnings):
     # Same rule as the EBM payload: tax rows with an amount mean line amounts exclude tax.
     # "!= 0", not "> 0": on credit notes the tax is negative.
     exclusive = flt(si.base_total_taxes_and_charges) != 0
@@ -141,7 +159,7 @@ def _row(si, lines, template_codes, customer_tin, warnings):
     return {
         "_doctype": "Sales Invoice",
         "_name": si.name,
-        "buyer_tin": tin_or_blank(si.tax_id or customer_tin, si.name, warnings),
+        "buyer_tin": _buyer_tin(si, customer, warnings),
         "buyer_name": clean_text(si.customer_name, _MAX_LEN["buyer_name"]),
         "nature_of_goods": clean_text(", ".join(dict.fromkeys(l.item_name for l in lines if l.item_name)),
                                       _MAX_LEN["nature_of_goods"]),
