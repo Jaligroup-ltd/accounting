@@ -143,6 +143,7 @@ def generate_ebm_invoice(sales_invoice, purchase_code=None, customer_tin=None, c
             "Do not send it again. Contact an administrator."
         ).format(ebm_number))
 
+    _keep_buyer_details(doc, tin, phone)
     notifications = _notify(doc, ebm_number, payload["total"], phone, email, want_sms, want_email, link)
     return {
         "invoice_number": ebm_number,
@@ -196,6 +197,58 @@ def _resolve_party(doc, customer_tin, purchase_code, customer_phone=None):
             "Set the Tax ID or a mobile number on customer {1}."
         ).format(tin, doc.customer))
     return phone, tin, code
+
+
+def _keep_buyer_details(doc, tin, phone):
+    """Save the TIN and phone the invoice was fiscalised with, so they are not lost after the dialog:
+    - Sales Invoice tax_id = the TIN on the EBM receipt (used by the VAT annexure)
+    - Customer: tax_id (company customers) and mobile number (primary contact)
+    Runs after Huza accepted the invoice, so a failure is logged and never raised."""
+    try:
+        if tin and doc.get("tax_id") != tin:
+            doc.db_set("tax_id", tin, update_modified=False)
+
+        customer = frappe.get_doc("Customer", doc.customer)
+        changes = []
+        if customer.customer_type == "Company" and tin and _digits(customer.tax_id) != tin:
+            changes.append(_("Tax ID {0} → {1}").format(customer.tax_id or "-", tin))
+            customer.db_set("tax_id", tin, update_modified=False)
+        if phone and _phone(customer.mobile_no) != phone:
+            changes.append(_("Mobile {0} → {1}").format(customer.mobile_no or "-", phone))
+            _set_customer_mobile(customer, phone)
+
+        if changes:
+            customer.add_comment("Info", _("Updated from EBM invoice {0} ({1}): {2}").format(
+                doc.custom_ebm_invoice_number, doc.name, ", ".join(changes)))
+        frappe.db.commit()
+    except Exception:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), f"EBM buyer details not saved: {doc.name}")
+
+
+def _set_customer_mobile(customer, phone):
+    """Make `phone` the primary mobile of the customer's primary contact (created if missing)."""
+    contact_name = customer.customer_primary_contact
+    if contact_name and frappe.db.exists("Contact", contact_name):
+        contact = frappe.get_doc("Contact", contact_name)
+        for row in contact.phone_nos:
+            row.is_primary_mobile_no = 0
+        existing = next((r for r in contact.phone_nos if _phone(r.phone) == phone), None)
+        if existing:
+            existing.is_primary_mobile_no = 1
+        else:
+            contact.add_phone(phone, is_primary_mobile_no=1)
+        contact.save(ignore_permissions=True)
+    else:
+        contact = frappe.get_doc({
+            "doctype": "Contact",
+            "first_name": customer.customer_name,
+            "links": [{"link_doctype": "Customer", "link_name": customer.name}],
+        })
+        contact.add_phone(phone, is_primary_mobile_no=1)
+        contact.insert(ignore_permissions=True)
+        customer.db_set("customer_primary_contact", contact.name, update_modified=False)
+    customer.db_set("mobile_no", phone, update_modified=False)
 
 
 def _check_notifications(customer_email, want_sms, want_email):

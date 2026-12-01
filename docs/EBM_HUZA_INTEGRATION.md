@@ -272,11 +272,21 @@ The dialog always opens. Field values are prefilled from the Customer.
           and move the series up to at least that number
       commit, then save custom_ebm_invoice_number and custom_ebm_invoice_id in one db_set,
       add timeline comment (with receipt link)
-11. Send SMS / email with ebm_number (never raises), add timeline comment, commit
-12. Return { invoice_number (the EBM number), invoice_id, notifications, receipt_link }
+11. _keep_buyer_details (never raises; failures go to Error Log "EBM buyer details not saved"):
+      Sales Invoice tax_id = TIN sent to EBM (for individuals: last 9 digits of the phone)
+      Customer tax_id      = TIN from the dialog (company customers only)
+      Customer mobile      = phone sent to EBM, as primary mobile of the primary Contact
+                             (Contact created and linked if missing; old numbers kept, not primary)
+      Info comment on the Customer listing what changed
+12. Send SMS / email with ebm_number (never raises), add timeline comment, commit
+13. Return { invoice_number (the EBM number), invoice_id, notifications, receipt_link }
 ```
 
 Anything that throws before step 9 rolls back, including the number taken in step 7, so no number is wasted.
+
+Step 11 means a TIN or phone typed in the dialog is pre-filled next time and is what the VAT annexure
+reports (it reads the invoice `tax_id` first). Invoices fiscalised before this change have no stored
+TIN: fill the customer's Tax ID / mobile and the annexure falls back to them.
 
 ### API reference
 
