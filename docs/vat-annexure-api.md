@@ -37,6 +37,7 @@ The app's API is documented in its repo: `docs/api.md`.
 | `jalipartners_app/doctype/vat_annexure_company/` | One record per Company: the TIN and the myRRA password, synced to the app on save |
 | `jalipartners_app/doctype/rra_vat_annexure/` | One record per company and period: buttons, polling, totals, issues and the attached `.xlsm` |
 | `hooks.py` → `scheduler_events` | `refresh_in_progress` every 2 minutes, for fetches whose form is closed |
+| `setup/workspace_links.py` | `after_migrate`: adds the three doctypes to **Accounting → Tax Masters** and a **VAT Annexure** shortcut. ERPNext resets its workspaces on migrate, so they are re-added every time. |
 
 ## The DocTypes
 
@@ -79,6 +80,9 @@ Permissions: Accounts User can create, fetch and refresh. Accounts Manager can a
 Company User Permissions apply as usual through the `company` link.
 
 ## Setup
+
+After pulling, run `bench --site <site> migrate` (it creates the doctypes and the Accounting
+workspace links), `bench build --app jalipartners` and `bench restart`.
 
 1. **In the VAT Annexure app** (as an admin):
    - Create a user, for example "IAS integration", with the role **Accountant**.
