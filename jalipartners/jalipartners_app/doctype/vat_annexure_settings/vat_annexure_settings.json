@@ -1,0 +1,34 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 10:00:00.000000",
+ "description": "Connection to the VAT Annexure Automation app, which downloads the Sales and Purchase reports from myRRA and fills the RRA VAT annexure.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["enabled", "api_url", "api_token", "column_break_1", "connection_status"],
+ "fields": [
+  {"fieldname": "enabled", "fieldtype": "Check", "label": "Enabled", "default": "0"},
+  {"fieldname": "api_url", "fieldtype": "Data", "label": "API URL", "options": "URL",
+   "mandatory_depends_on": "enabled",
+   "description": "Address of the VAT Annexure app, e.g. https://vatautomationstaging.jalikoi.rw"},
+  {"fieldname": "api_token", "fieldtype": "Password", "label": "API Token", "length": 255,
+   "mandatory_depends_on": "enabled",
+   "description": "Created by an admin of the VAT Annexure app (API tokens page). It acts as that app's user, with its role."},
+  {"fieldname": "column_break_1", "fieldtype": "Column Break"},
+  {"fieldname": "connection_status", "fieldtype": "Small Text", "label": "Last Connection Test", "read_only": 1}
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-04 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Jalipartners App",
+ "name": "VAT Annexure Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 0, "email": 0, "print": 0, "share": 0},
+  {"role": "Super Admin", "read": 1, "write": 1, "create": 1, "delete": 0, "email": 0, "print": 0, "share": 0}
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

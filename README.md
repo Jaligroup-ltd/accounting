@@ -52,6 +52,7 @@ importable path is `jalipartners.<module>`
 | `dashboard_company.py` | `set_dashboard_company`, the Home company selector's setter ([docs](docs/dashboard.md)) |
 | `bank_feed_api.py` | Current bank feed: `BANK_FEEDS` registry, dispatch, realtime notify ([docs](docs/bank-feeds.md)) |
 | `bank_credentials_api.py` | Serves bank portal and mailbox logins to the scraper services: `ping`, `get_credentials`, `get_fingerprints` ([docs](docs/bank-credentials.md)) |
+| `vat_annexure_api.py` | Client for the VAT Annexure Automation app's API, used by the VAT Annexure Settings / VAT Annexure Company / RRA VAT Annexure doctypes ([docs](docs/vat-annexure-api.md)) |
 | `cash_coding.py` | Bulk coding of bank statement lines: `get_uncoded_transactions`, `bulk_cash_code` ([docs](docs/bank-reconciliation.md)) |
 | `bank_reconciliation_transfer.py` | Creates or finds the Internal Transfer Payment Entry and allocates it to the bank transaction ([docs](docs/bank-reconciliation.md)) |
 | `setup/user_customization.py` | Property Setters making Role Profile mandatory + filtered |
@@ -140,6 +141,7 @@ changes survive `bench migrate`, live in this repo, and are reviewable in Git.
 | [Print formats](docs/print-formats.md) | The Xero-style Sales Invoice with its payment advice stub, the 80mm POS receipt, and the Jinja sandbox constraints |
 | [Point of Sale](docs/pos.md) | POS Awesome configuration, cashier onboarding, offline behaviour and its limits |
 | [Dashboard](docs/dashboard.md) | The AR ageing chart and the Home company selector |
+| [VAT annexure](docs/vat-annexure-api.md) | Preparing the RRA VAT annexure through the VAT Annexure app: settings, company myRRA logins, **Fetch from RRA**, and the attached `.xlsm` |
 
 Each guide follows the same shape: what it does, its files, setup, usage, gotchas,
 troubleshooting, and an upgrade checklist where one applies. Several are paired with a Word

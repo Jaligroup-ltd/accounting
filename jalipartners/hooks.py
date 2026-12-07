@@ -55,3 +55,12 @@ doctype_js = {
 doctype_list_js = {
     "Item": "public/js/item_list.js",
 }
+
+# Follow RRA VAT Annexure fetches (VAT Annexure app) whose form nobody has open.
+scheduler_events = {
+	"cron": {
+		"*/2 * * * *": [
+			"jalipartners.jalipartners_app.doctype.rra_vat_annexure.rra_vat_annexure.refresh_in_progress",
+		],
+	},
+}
