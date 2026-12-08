@@ -6,36 +6,112 @@
  "description": "A company's myRRA login, used by the VAT Annexure app to download its Sales and Purchase reports.",
  "doctype": "DocType",
  "engine": "InnoDB",
- "field_order": ["company", "tin", "enabled", "column_break_1", "rra_password", "section_sync", "synced_tin", "synced_on", "column_break_2", "sync_error"],
+ "field_order": [
+  "company",
+  "tin",
+  "enabled",
+  "column_break_1",
+  "rra_password",
+  "section_sync",
+  "synced_tin",
+  "synced_on",
+  "column_break_2",
+  "sync_error"
+ ],
  "fields": [
-  {"fieldname": "company", "fieldtype": "Link", "options": "Company", "label": "Company", "reqd": 1, "unique": 1,
-   "in_list_view": 1, "in_standard_filter": 1},
-  {"fieldname": "tin", "fieldtype": "Data", "label": "TIN", "length": 9, "reqd": 1, "in_list_view": 1,
-   "in_standard_filter": 1, "description": "9-digit TIN used to log in to myRRA. Defaults to the company's Tax ID."},
-  {"fieldname": "enabled", "fieldtype": "Check", "label": "Enabled", "default": "1", "in_list_view": 1,
-   "description": "Untick to stop preparing annexures for this company (it is set inactive in the VAT Annexure app)."},
-  {"fieldname": "column_break_1", "fieldtype": "Column Break"},
-  {"fieldname": "rra_password", "fieldtype": "Password", "label": "myRRA Password", "length": 255,
-   "description": "Stored encrypted and sent only to the VAT Annexure app. Leave unchanged to keep the current one."},
-  {"fieldname": "section_sync", "fieldtype": "Section Break", "label": "VAT Annexure App"},
-  {"fieldname": "synced_tin", "fieldtype": "Data", "label": "Synced TIN", "read_only": 1,
-   "description": "TIN of this company in the VAT Annexure app."},
-  {"fieldname": "synced_on", "fieldtype": "Datetime", "label": "Synced On", "read_only": 1},
-  {"fieldname": "column_break_2", "fieldtype": "Column Break"},
-  {"fieldname": "sync_error", "fieldtype": "Small Text", "label": "Sync Error", "read_only": 1}
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "description": "9-digit TIN used to log in to myRRA. Defaults to the company's Tax ID.",
+   "fieldname": "tin",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "TIN",
+   "length": 9,
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "description": "Untick to stop preparing annexures for this company (it is set inactive in the VAT Annexure app).",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Stored encrypted and sent only to the VAT Annexure app. Leave unchanged to keep the current one.",
+   "fieldname": "rra_password",
+   "fieldtype": "Password",
+   "label": "myRRA Password",
+   "length": 255
+  },
+  {
+   "fieldname": "section_sync",
+   "fieldtype": "Section Break",
+   "label": "VAT Annexure App"
+  },
+  {
+   "description": "TIN of this company in the VAT Annexure app.",
+   "fieldname": "synced_tin",
+   "fieldtype": "Data",
+   "label": "Synced TIN",
+   "read_only": 1
+  },
+  {
+   "fieldname": "synced_on",
+   "fieldtype": "Datetime",
+   "label": "Synced On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sync_error",
+   "fieldtype": "Small Text",
+   "label": "Sync Error",
+   "read_only": 1
+  }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-04 10:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Jalipartners App",
  "name": "VAT Annexure Company",
  "naming_rule": "By fieldname",
  "owner": "Administrator",
  "permissions": [
-  {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "email": 0, "export": 0, "print": 0, "report": 1, "share": 0},
-  {"role": "Accounts Manager", "read": 1, "write": 1, "create": 1, "delete": 0, "email": 0, "export": 0, "print": 0, "report": 1, "share": 0},
-  {"role": "Accounts User", "read": 1, "write": 0, "create": 0, "delete": 0, "email": 0, "export": 0, "print": 0, "report": 0, "share": 0}
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Super Admin",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Company Admin",
+   "write": 1
+  }
  ],
  "sort_field": "company",
  "sort_order": "ASC",

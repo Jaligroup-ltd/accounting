@@ -77,6 +77,10 @@ class VatAnnexureClient:
 	def fetch_annexure(self, annexure_id):
 		return self._json("POST", f"/annexures/{annexure_id}/fetch")
 
+	def delete_annexure(self, annexure_id):
+		"""Delete the annexure, its reports and workbook in the app. An already deleted one is fine."""
+		self._request("DELETE", f"/annexures/{annexure_id}", not_found_ok=True)
+
 	def download_annexure(self, annexure_id):
 		"""The filled VatAnnexure.xlsm, as bytes."""
 		response = self._request("GET", f"/annexures/{annexure_id}/download", timeout=DOWNLOAD_TIMEOUT)

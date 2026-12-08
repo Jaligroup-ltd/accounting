@@ -7,3 +7,5 @@
 # Patches added in this section will be executed after doctypes are migrated
 jalipartners.patches.add_ebm_fields_to_sales_invoice
 jalipartners.patches.add_ebm_invoice_id_to_sales_invoice
+jalipartners.patches.rra_vat_annexure_custom_period
+jalipartners.patches.vat_annexure_company_admins_only

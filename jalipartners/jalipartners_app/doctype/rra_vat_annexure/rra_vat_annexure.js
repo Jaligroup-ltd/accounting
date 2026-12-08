@@ -4,13 +4,22 @@ const POLL_SECONDS = 10;
 
 frappe.ui.form.on("RRA VAT Annexure", {
 	onload(frm) {
-		if (frm.is_new() && !frm.doc.from_date) {
+		if (frm.is_new() && !frm.doc.period_year) {
 			// Default to last month.
-			const first_of_this_month = frappe.datetime.month_start();
-			frm.set_value("from_date", frappe.datetime.add_months(first_of_this_month, -1));
-			frm.set_value("to_date", frappe.datetime.add_days(first_of_this_month, -1));
+			const last_month = frappe.datetime.str_to_obj(
+				frappe.datetime.add_months(frappe.datetime.month_start(), -1)
+			);
+			frm.set_value({
+				period_year: last_month.getFullYear(),
+				period_month: months(frm)[last_month.getMonth()],
+			});
 		}
 	},
+
+	period_type: set_period_dates,
+	period_year: set_period_dates,
+	period_month: set_period_dates,
+	period_quarter: set_period_dates,
 
 	refresh(frm) {
 		stop_polling(frm);
@@ -39,6 +48,31 @@ frappe.ui.form.on("RRA VAT Annexure", {
 		if (in_progress(frm)) start_polling(frm);
 	},
 });
+
+function months(frm) {
+	return frm.fields_dict.period_month.df.options.split("\n");
+}
+
+// Mirrors set_period_dates() on the server, which has the last word when saving.
+function set_period_dates(frm) {
+	const { period_type, period_year } = frm.doc;
+	if (!frm.is_new() || period_type === "Custom" || !period_year) return;
+
+	let first_month, count;
+	if (period_type === "Monthly") {
+		first_month = months(frm).indexOf(frm.doc.period_month);
+		count = 1;
+	} else {
+		first_month = (parseInt((frm.doc.period_quarter || "").charAt(1)) - 1) * 3;
+		count = 3;
+	}
+	if (!(first_month >= 0)) return;
+
+	const from_date = frappe.datetime.obj_to_str(new Date(period_year, first_month, 1));
+	const last_day = frappe.datetime.obj_to_str(new Date(period_year, first_month + count, 0));
+	const today = frappe.datetime.get_today();
+	frm.set_value({ from_date, to_date: last_day > today ? today : last_day });
+}
 
 function in_progress(frm) {
 	return ["Queued", "Running"].includes(frm.doc.fetch_status);

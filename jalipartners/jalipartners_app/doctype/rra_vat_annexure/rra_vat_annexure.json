@@ -7,65 +7,340 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "company", "tin", "column_break_1", "from_date", "to_date",
-  "section_status", "status", "fetch_status", "column_break_2", "fetch_started_at", "fetch_finished_at", "fetch_error", "fetch_screenshot_url",
-  "section_totals", "sales_rows", "total_sales", "taxable_sales", "sales_vat", "column_break_3", "purchase_rows", "purchase_amount", "purchase_vat",
-  "section_issues", "issue_count", "issues",
-  "section_file", "annexure_file", "generated_at", "column_break_4", "remote_id", "last_synced_on"
+  "company",
+  "tin",
+  "column_break_1",
+  "period_type",
+  "period_year",
+  "period_month",
+  "period_quarter",
+  "from_date",
+  "to_date",
+  "section_status",
+  "status",
+  "fetch_status",
+  "column_break_2",
+  "fetch_started_at",
+  "fetch_finished_at",
+  "fetch_error",
+  "fetch_screenshot_url",
+  "auto_created",
+  "section_totals",
+  "sales_rows",
+  "total_sales",
+  "taxable_sales",
+  "sales_vat",
+  "column_break_3",
+  "purchase_rows",
+  "purchase_amount",
+  "purchase_vat",
+  "section_issues",
+  "issue_count",
+  "issues",
+  "section_file",
+  "annexure_file",
+  "generated_at",
+  "column_break_4",
+  "remote_id",
+  "last_synced_on"
  ],
  "fields": [
-  {"fieldname": "company", "fieldtype": "Link", "options": "Company", "label": "Company", "reqd": 1,
-   "in_list_view": 1, "in_standard_filter": 1, "set_only_once": 1},
-  {"fieldname": "tin", "fieldtype": "Data", "label": "TIN", "read_only": 1},
-  {"fieldname": "column_break_1", "fieldtype": "Column Break"},
-  {"fieldname": "from_date", "fieldtype": "Date", "label": "From Date", "reqd": 1, "in_list_view": 1, "set_only_once": 1},
-  {"fieldname": "to_date", "fieldtype": "Date", "label": "To Date", "reqd": 1, "in_list_view": 1, "set_only_once": 1},
-
-  {"fieldname": "section_status", "fieldtype": "Section Break", "label": "Status"},
-  {"fieldname": "status", "fieldtype": "Select", "label": "Status", "options": "Draft\nAwaiting Reports\nGenerated",
-   "default": "Draft", "read_only": 1, "in_list_view": 1, "in_standard_filter": 1},
-  {"fieldname": "fetch_status", "fieldtype": "Select", "label": "Fetch from RRA", "options": "\nQueued\nRunning\nSucceeded\nFailed",
-   "read_only": 1, "in_list_view": 1},
-  {"fieldname": "column_break_2", "fieldtype": "Column Break"},
-  {"fieldname": "fetch_started_at", "fieldtype": "Datetime", "label": "Fetch Started", "read_only": 1},
-  {"fieldname": "fetch_finished_at", "fieldtype": "Datetime", "label": "Fetch Finished", "read_only": 1},
-  {"fieldname": "fetch_error", "fieldtype": "Small Text", "label": "Fetch Error", "read_only": 1, "depends_on": "fetch_error"},
-  {"fieldname": "fetch_screenshot_url", "fieldtype": "Data", "label": "Fetch Screenshot URL", "read_only": 1, "hidden": 1},
-
-  {"fieldname": "section_totals", "fieldtype": "Section Break", "label": "Totals", "depends_on": "eval:doc.status=='Generated'"},
-  {"fieldname": "sales_rows", "fieldtype": "Int", "label": "Sales Rows", "read_only": 1},
-  {"fieldname": "total_sales", "fieldtype": "Currency", "label": "Total Sales (VAT Exclusive)", "options": "RWF", "read_only": 1},
-  {"fieldname": "taxable_sales", "fieldtype": "Currency", "label": "Taxable Sales", "options": "RWF", "read_only": 1},
-  {"fieldname": "sales_vat", "fieldtype": "Currency", "label": "Sales VAT", "options": "RWF", "read_only": 1},
-  {"fieldname": "column_break_3", "fieldtype": "Column Break"},
-  {"fieldname": "purchase_rows", "fieldtype": "Int", "label": "Purchase Rows", "read_only": 1},
-  {"fieldname": "purchase_amount", "fieldtype": "Currency", "label": "Purchases Without VAT", "options": "RWF", "read_only": 1},
-  {"fieldname": "purchase_vat", "fieldtype": "Currency", "label": "Purchase VAT", "options": "RWF", "read_only": 1},
-
-  {"fieldname": "section_issues", "fieldtype": "Section Break", "label": "Validation Issues", "depends_on": "eval:doc.issue_count > 0"},
-  {"fieldname": "issue_count", "fieldtype": "Int", "label": "Issue Count", "read_only": 1},
-  {"fieldname": "issues", "fieldtype": "Long Text", "label": "Issues", "read_only": 1,
-   "description": "Rows RRA's Validate button would reject. Fix them before submitting the annexure."},
-
-  {"fieldname": "section_file", "fieldtype": "Section Break", "label": "Annexure"},
-  {"fieldname": "annexure_file", "fieldtype": "Attach", "label": "Annexure File (.xlsm)", "read_only": 1},
-  {"fieldname": "generated_at", "fieldtype": "Datetime", "label": "Generated At", "read_only": 1},
-  {"fieldname": "column_break_4", "fieldtype": "Column Break"},
-  {"fieldname": "remote_id", "fieldtype": "Int", "label": "VAT Annexure App ID", "read_only": 1, "no_copy": 1},
-  {"fieldname": "last_synced_on", "fieldtype": "Datetime", "label": "Last Synced", "read_only": 1, "no_copy": 1}
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "tin",
+   "fieldtype": "Data",
+   "label": "TIN",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "From Date",
+   "read_only_depends_on": "eval:doc.period_type!='Custom'",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "Filled in from the period. An unfinished period ends today.",
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "To Date",
+   "read_only_depends_on": "eval:doc.period_type!='Custom'",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "section_status",
+   "fieldtype": "Section Break",
+   "label": "Status"
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Draft\nAwaiting Reports\nGenerated",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fetch_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Fetch from RRA",
+   "options": "\nQueued\nRunning\nSucceeded\nFailed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "fetch_started_at",
+   "fieldtype": "Datetime",
+   "label": "Fetch Started",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fetch_finished_at",
+   "fieldtype": "Datetime",
+   "label": "Fetch Finished",
+   "read_only": 1
+  },
+  {
+   "depends_on": "fetch_error",
+   "fieldname": "fetch_error",
+   "fieldtype": "Small Text",
+   "label": "Fetch Error",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fetch_screenshot_url",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Fetch Screenshot URL",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.status=='Generated'",
+   "fieldname": "section_totals",
+   "fieldtype": "Section Break",
+   "label": "Totals"
+  },
+  {
+   "fieldname": "sales_rows",
+   "fieldtype": "Int",
+   "label": "Sales Rows",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_sales",
+   "fieldtype": "Currency",
+   "label": "Total Sales (VAT Exclusive)",
+   "options": "RWF",
+   "read_only": 1
+  },
+  {
+   "fieldname": "taxable_sales",
+   "fieldtype": "Currency",
+   "label": "Taxable Sales",
+   "options": "RWF",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sales_vat",
+   "fieldtype": "Currency",
+   "label": "Sales VAT",
+   "options": "RWF",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "purchase_rows",
+   "fieldtype": "Int",
+   "label": "Purchase Rows",
+   "read_only": 1
+  },
+  {
+   "fieldname": "purchase_amount",
+   "fieldtype": "Currency",
+   "label": "Purchases Without VAT",
+   "options": "RWF",
+   "read_only": 1
+  },
+  {
+   "fieldname": "purchase_vat",
+   "fieldtype": "Currency",
+   "label": "Purchase VAT",
+   "options": "RWF",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.issue_count > 0",
+   "fieldname": "section_issues",
+   "fieldtype": "Section Break",
+   "label": "Validation Issues"
+  },
+  {
+   "fieldname": "issue_count",
+   "fieldtype": "Int",
+   "label": "Issue Count",
+   "read_only": 1
+  },
+  {
+   "description": "Rows RRA's Validate button would reject. Fix them before submitting the annexure.",
+   "fieldname": "issues",
+   "fieldtype": "Long Text",
+   "label": "Issues",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_file",
+   "fieldtype": "Section Break",
+   "label": "Annexure"
+  },
+  {
+   "fieldname": "annexure_file",
+   "fieldtype": "Attach",
+   "label": "Annexure File (.xlsm)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "generated_at",
+   "fieldtype": "Datetime",
+   "label": "Generated At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "remote_id",
+   "fieldtype": "Int",
+   "label": "VAT Annexure App ID",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_synced_on",
+   "fieldtype": "Datetime",
+   "label": "Last Synced",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "Monthly",
+   "fieldname": "period_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Period",
+   "options": "Monthly\nQuarterly\nCustom",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "depends_on": "eval:doc.period_type!='Custom'",
+   "fieldname": "period_year",
+   "fieldtype": "Int",
+   "label": "Year",
+   "mandatory_depends_on": "eval:doc.period_type!='Custom'",
+   "non_negative": 1,
+   "set_only_once": 1
+  },
+  {
+   "depends_on": "eval:doc.period_type=='Monthly'",
+   "fieldname": "period_month",
+   "fieldtype": "Select",
+   "label": "Month",
+   "mandatory_depends_on": "eval:doc.period_type=='Monthly'",
+   "options": "January\nFebruary\nMarch\nApril\nMay\nJune\nJuly\nAugust\nSeptember\nOctober\nNovember\nDecember",
+   "set_only_once": 1
+  },
+  {
+   "depends_on": "eval:doc.period_type=='Quarterly'",
+   "fieldname": "period_quarter",
+   "fieldtype": "Select",
+   "label": "Quarter",
+   "mandatory_depends_on": "eval:doc.period_type=='Quarterly'",
+   "options": "Q1 (January - March)\nQ2 (April - June)\nQ3 (July - September)\nQ4 (October - December)",
+   "set_only_once": 1
+  },
+  {
+   "default": "0",
+   "description": "Replaced every day by the next day's annexure; the last one of each month is kept.",
+   "fieldname": "auto_created",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "Created by the Daily Job",
+   "read_only": 1
+  }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-04 10:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Jalipartners App",
  "name": "RRA VAT Annexure",
  "naming_rule": "Expression",
  "owner": "Administrator",
  "permissions": [
-  {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "email": 0, "export": 1, "print": 1, "report": 1, "share": 0},
-  {"role": "Accounts Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "email": 0, "export": 1, "print": 1, "report": 1, "share": 0},
-  {"role": "Accounts User", "read": 1, "write": 1, "create": 1, "delete": 0, "email": 0, "export": 0, "print": 1, "report": 1, "share": 0}
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 0,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 0,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 0,
+   "export": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User",
+   "share": 0,
+   "write": 1
+  }
  ],
  "sort_field": "from_date",
  "sort_order": "DESC",

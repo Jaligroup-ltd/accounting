@@ -36,7 +36,7 @@ The app's API is documented in its repo: `docs/api.md`.
 | `jalipartners_app/doctype/vat_annexure_settings/` | Single doctype with the URL, the token (Password field) and the **Test Connection** button |
 | `jalipartners_app/doctype/vat_annexure_company/` | One record per Company: the TIN and the myRRA password, synced to the app on save |
 | `jalipartners_app/doctype/rra_vat_annexure/` | One record per company and period: buttons, polling, totals, issues and the attached `.xlsm` |
-| `hooks.py` → `scheduler_events` | `refresh_in_progress` every 2 minutes, for fetches whose form is closed |
+| `hooks.py` → `scheduler_events` | `refresh_in_progress` every 2 minutes, for fetches whose form is closed; `create_daily_annexures` at 01:00 |
 | `setup/workspace_links.py` | `after_migrate`: adds the three doctypes to **Accounting → Tax Masters** and a **VAT Annexure** shortcut. ERPNext resets its workspaces on migrate, so they are re-added every time. |
 
 ## The DocTypes
@@ -60,15 +60,20 @@ The app's API is documented in its repo: `docs/api.md`.
 | `enabled` | Unticking it sets the company inactive in the app, which then refuses new annexures and fetches for it |
 | `synced_tin`, `synced_on` | Read-only. The company is found in the app by `synced_tin`, so changing the TIN updates the same company. |
 
-Permissions: Accounts Manager can edit. Accounts User can read, but the Password field never
-shows the password.
+Permissions: **Super Admin** and **Company Admin** only. A Company Admin sees only their own
+company, through the usual Company User Permissions. Nobody else can open it, not even to
+read it. Super Staff doesn't get it either: it is in `SUPER_STAFF_BLOCKED_DOCTYPES`. The
+patch `vat_annexure_company_admins_only` removed the Custom DocPerms that an earlier Super
+Staff sync had copied.
 
 **RRA VAT Annexure** (`/app/rra-vat-annexure`), named `RRA-ANX-YYYY-#####`. Its route is
 deliberately different from the `vat-annexure` Page on the `vat-automation-phase-one` branch.
 
 | Field | Notes |
 |---|---|
-| `company`, `from_date`, `to_date` | Set once. The form defaults to last month. `to_date` can't be in the future, and each company can have only one annexure per period. |
+| `period_type` | **Monthly** (`period_year` + `period_month`), **Quarterly** (`period_year` + `period_quarter`) or **Custom**. The form defaults to last month. |
+| `company`, `from_date`, `to_date` | Set once. For Monthly and Quarterly, the dates are filled in from the period, and an unfinished period ends today. For Custom, you pick them. `to_date` can't be in the future, and each company can have only one annexure per period. |
+| `auto_created` | Set when the daily job created the annexure (see below) |
 | `status` | `Draft` (not yet in the app), `Awaiting Reports` or `Generated` |
 | `fetch_status`, `fetch_error`, `fetch_started_at`, `fetch_finished_at` | Progress of the last fetch from RRA |
 | Totals | Sales rows, total sales (VAT exclusive), taxable sales, sales VAT, purchase rows, purchases without VAT, purchase VAT |
@@ -110,6 +115,26 @@ workspace links), `bench build --app jalipartners` and `bench restart`.
    that moment. Fix the cause, for example the password in VAT Annexure Company, then click
    **Fetch Again from RRA**.
 
+## Daily annexure
+
+`create_daily_annexures` runs every day at 01:00 (system timezone, Africa/Kigali). For every
+enabled VAT Annexure Company, it creates the annexure of **the 1st of the month up to
+yesterday** (Monthly, `auto_created` ticked) and starts the fetch from RRA.
+
+- When that fetch succeeds, the earlier daily annexures of the same month are deleted, in IAS and
+  in the app (`delete_superseded`, called from `refresh_status`). If it fails, yesterday's
+  annexure is kept, and the next successful day deletes both.
+- On the 1st, yesterday is the last day of the previous month, so that run makes the **full
+  previous month**. It is never deleted: the following runs belong to the new month.
+- Annexures created by hand are never deleted. If one already exists for exactly the job's period,
+  the job skips that company.
+- It stops at yesterday because today's sales are not finished at 01:00.
+- A company whose myRRA password is wrong gets one failed login attempt per day until it is fixed.
+
+Example for a company: on 8 December, the job makes 1–7 December. Once that succeeds, it deletes
+1–6 December. On 1 January it makes 1–31 December and deletes 1–30 December. 1–31 December then
+stays.
+
 ## Gotchas
 
 - **Failed fetches are never retried automatically.** The app refuses to retry so that repeated
@@ -119,8 +144,8 @@ workspace links), `bench build --app jalipartners` and `bench restart`.
   message and nothing changes in IAS.
 - **Deleting in IAS does not delete in the app.** The app keeps the company and its annexures,
   which still appear on its own pages.
-- **The scheduler must be running** for annexures nobody is watching. Locally `pause_scheduler`
-  is on, so use **Refresh Status** instead.
+- **The scheduler must be running** for annexures nobody is watching and for the daily job.
+  Locally, `pause_scheduler` is on, so neither runs; use **Refresh Status** instead.
 - Times from the app are in UTC and stored in the system timezone (Africa/Kigali).
 
 ## Troubleshooting

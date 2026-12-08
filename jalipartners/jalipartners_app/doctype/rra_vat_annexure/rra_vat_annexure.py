@@ -5,24 +5,54 @@ makes the app log in to myRRA, download the Sales and Purchase reports and fill 
 The fetch runs in the app's queue (a minute or two), so this document follows it with
 refresh_status() (polled by the form, and by the scheduler for forms nobody watches) and attaches
 the generated VatAnnexure.xlsm when it is ready.
+
+The period is a month, a quarter or custom dates. A daily job (create_daily_annexures) keeps an
+up-to-date annexure of the current month for every company: each day's replaces the previous
+day's once its fetch succeeds, and the last one of each month (the full month) is kept.
 """
 
 import base64
-from datetime import datetime
+from datetime import date, datetime
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import convert_utc_to_system_timezone, getdate, now_datetime, today
+from frappe.utils import (
+	add_days,
+	cint,
+	convert_utc_to_system_timezone,
+	get_first_day,
+	get_last_day,
+	getdate,
+	now_datetime,
+	today,
+)
 
-from jalipartners.vat_annexure_api import VatAnnexureClient
+from jalipartners.vat_annexure_api import VatAnnexureApiError, VatAnnexureClient
 
 STATUS = {"awaiting_reports": "Awaiting Reports", "generated": "Generated"}
 FETCH_STATUS = {"queued": "Queued", "running": "Running", "succeeded": "Succeeded", "failed": "Failed"}
+MONTHS = [
+	"January",
+	"February",
+	"March",
+	"April",
+	"May",
+	"June",
+	"July",
+	"August",
+	"September",
+	"October",
+	"November",
+	"December",
+]
 
 
 class RRAVATAnnexure(Document):
 	def validate(self):
+		if self.is_new():
+			self.set_period_dates()
+
 		vat_company = frappe.db.get_value(
 			"VAT Annexure Company", self.company, ["tin", "enabled"], as_dict=True
 		)
@@ -82,6 +112,9 @@ class RRAVATAnnexure(Document):
 		):
 			self._attach_workbook(data["file_name"], client.download_annexure(self.remote_id))
 
+		if self.auto_created and self.status == "Generated" and self.fetch_status == "Succeeded":
+			self.delete_superseded(client)
+
 	@frappe.whitelist()
 	def get_fetch_screenshot(self):
 		"""The myRRA page at the moment the last fetch failed, as a data URL (the app needs the token)."""
@@ -90,6 +123,43 @@ class RRAVATAnnexure(Document):
 			frappe.throw(_("There is no screenshot for this annexure."))
 		png = VatAnnexureClient.from_settings().fetch_screenshot(self.remote_id)
 		return "data:image/png;base64," + base64.b64encode(png).decode()
+
+	def set_period_dates(self):
+		"""From and To Date of a Monthly or Quarterly period. An unfinished period ends today.
+
+		flags.period_until replaces today (the daily job stops at yesterday).
+		"""
+		if self.period_type == "Custom":
+			return
+		start, end = period_bounds(
+			self.period_type, cint(self.period_year), self.period_month, self.period_quarter
+		)
+		until = getdate(self.flags.period_until or today())
+		if start > until:
+			frappe.throw(_("This period has not started yet."))
+		self.from_date, self.to_date = start, min(end, until)
+
+	def delete_superseded(self, client):
+		"""Delete the daily job's earlier annexures of this month (here and in the app)."""
+		for name, remote_id in frappe.get_all(
+			"RRA VAT Annexure",
+			filters={
+				"company": self.company,
+				"auto_created": 1,
+				"from_date": self.from_date,
+				"to_date": ("<", self.to_date),
+			},
+			fields=["name", "remote_id"],
+			as_list=True,
+		):
+			if remote_id:
+				try:
+					client.delete_annexure(remote_id)
+				except VatAnnexureApiError:
+					# Kept; the next successful day deletes it.
+					frappe.log_error(frappe.get_traceback(), f"RRA VAT Annexure cleanup failed: {name}")
+					continue
+			frappe.delete_doc("RRA VAT Annexure", name, ignore_permissions=True, force=True)
 
 	def apply_remote(self, data):
 		"""Copy the app's view of the annexure onto this document."""
@@ -125,6 +195,25 @@ class RRAVATAnnexure(Document):
 		).insert(ignore_permissions=True)
 
 		self.db_set("annexure_file", file.file_url, update_modified=False)
+
+
+def period_bounds(period_type, year, month=None, quarter=None):
+	"""First and last day of a Monthly (month name) or Quarterly ("Q1 ...") period."""
+	if not year:
+		frappe.throw(_("Select the year."))
+	if period_type == "Monthly":
+		if month not in MONTHS:
+			frappe.throw(_("Select the month."))
+		first_month, months = MONTHS.index(month) + 1, 1
+	elif period_type == "Quarterly":
+		if not quarter or quarter[:2] not in ("Q1", "Q2", "Q3", "Q4"):
+			frappe.throw(_("Select the quarter."))
+		first_month, months = (int(quarter[1]) - 1) * 3 + 1, 3
+	else:
+		frappe.throw(_("Unknown period: {0}").format(period_type))
+
+	start = date(year, first_month, 1)
+	return start, getdate(get_last_day(date(year, first_month + months - 1, 1)))
 
 
 def remote_values(data):
@@ -191,3 +280,45 @@ def refresh_in_progress():
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(frappe.get_traceback(), f"RRA VAT Annexure refresh failed: {name}")
+
+
+def create_daily_annexures():
+	"""Scheduler (daily): this month's annexure up to yesterday for every enabled company.
+
+	On the 1st, yesterday is the last day of the previous month, so that run makes the full month,
+	which is kept: the next ones belong to the new month.
+	"""
+	if not frappe.db.get_single_value("VAT Annexure Settings", "enabled"):
+		return
+
+	day = getdate(add_days(today(), -1))
+	for company in frappe.get_all("VAT Annexure Company", filters={"enabled": 1}, pluck="name"):
+		try:
+			create_daily_annexure(company, day)
+			frappe.db.commit()
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(frappe.get_traceback(), f"Daily RRA VAT Annexure failed: {company}")
+
+
+def create_daily_annexure(company, day):
+	"""Create and start fetching the annexure of day's month up to day; None if it exists."""
+	if frappe.db.exists(
+		"RRA VAT Annexure", {"company": company, "from_date": get_first_day(day), "to_date": day}
+	):
+		return None
+
+	doc = frappe.new_doc("RRA VAT Annexure")
+	doc.update(
+		{
+			"company": company,
+			"period_type": "Monthly",
+			"period_year": day.year,
+			"period_month": MONTHS[day.month - 1],
+			"auto_created": 1,
+		}
+	)
+	doc.flags.period_until = day
+	doc.insert(ignore_permissions=True)
+	doc.apply_remote(VatAnnexureClient.from_settings().fetch_annexure(doc.remote_id))
+	return doc

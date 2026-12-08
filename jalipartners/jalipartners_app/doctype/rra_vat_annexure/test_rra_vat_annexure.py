@@ -1,13 +1,24 @@
-from datetime import datetime
+from datetime import date, datetime
 from unittest import mock
 
+import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from jalipartners.jalipartners_app.doctype.rra_vat_annexure import rra_vat_annexure
 from jalipartners.jalipartners_app.doctype.rra_vat_annexure.rra_vat_annexure import (
+	create_daily_annexure,
 	format_issues,
+	period_bounds,
 	remote_values,
 	to_system_datetime,
 )
+from jalipartners.vat_annexure_api import VatAnnexureApiError
+
+MODULE = "jalipartners.jalipartners_app.doctype.rra_vat_annexure.rra_vat_annexure"
+
+
+def annexure(**values):
+	return frappe.get_doc({"doctype": "RRA VAT Annexure", "company": "Kigali Traders", **values})
 
 GENERATED = {
 	"id": 12,
@@ -97,3 +108,133 @@ class TestRRAVATAnnexure(FrappeTestCase):
 
 		self.assertEqual(value, datetime(2026, 12, 4, 9, 1, 2))
 		self.assertIsNone(to_system_datetime(None))
+
+
+class TestPeriod(FrappeTestCase):
+	def test_a_month(self):
+		self.assertEqual(period_bounds("Monthly", 2028, "February"), (date(2028, 2, 1), date(2028, 2, 29)))
+
+	def test_a_quarter(self):
+		self.assertEqual(
+			period_bounds("Quarterly", 2026, quarter="Q4 (October - December)"),
+			(date(2026, 10, 1), date(2026, 12, 31)),
+		)
+
+	def test_the_month_is_required(self):
+		with self.assertRaises(frappe.ValidationError):
+			period_bounds("Monthly", 2026, None)
+
+	def test_monthly_sets_the_dates(self):
+		doc = annexure(period_type="Monthly", period_year=2026, period_month="March")
+		doc.flags.period_until = date(2026, 12, 8)
+		doc.set_period_dates()
+
+		self.assertEqual((doc.from_date, doc.to_date), (date(2026, 3, 1), date(2026, 3, 31)))
+
+	def test_an_unfinished_period_ends_today(self):
+		doc = annexure(period_type="Quarterly", period_year=2026, period_quarter="Q4 (October - December)")
+		doc.flags.period_until = date(2026, 12, 8)
+		doc.set_period_dates()
+
+		self.assertEqual((doc.from_date, doc.to_date), (date(2026, 10, 1), date(2026, 12, 8)))
+
+	def test_a_future_period_is_refused(self):
+		doc = annexure(period_type="Monthly", period_year=2027, period_month="January")
+		doc.flags.period_until = date(2026, 12, 8)
+
+		with self.assertRaises(frappe.ValidationError):
+			doc.set_period_dates()
+
+	def test_custom_keeps_the_dates(self):
+		doc = annexure(period_type="Custom", from_date=date(2026, 11, 5), to_date=date(2026, 11, 20))
+		doc.set_period_dates()
+
+		self.assertEqual((doc.from_date, doc.to_date), (date(2026, 11, 5), date(2026, 11, 20)))
+
+
+class TestDailyAnnexure(FrappeTestCase):
+	def test_creates_the_month_up_to_the_day_and_starts_the_fetch(self):
+		doc = annexure()
+		doc.insert = mock.Mock()
+		doc.apply_remote = mock.Mock()
+		doc.remote_id = 7
+		client = mock.Mock()
+		client.fetch_annexure.return_value = {"id": 7}
+
+		with (
+			mock.patch(f"{MODULE}.frappe.db.exists", return_value=None) as exists,
+			mock.patch(f"{MODULE}.frappe.new_doc", return_value=doc),
+			mock.patch(f"{MODULE}.VatAnnexureClient.from_settings", return_value=client),
+		):
+			self.assertIs(create_daily_annexure("Kigali Traders", date(2026, 12, 7)), doc)
+
+		exists.assert_called_once_with(
+			"RRA VAT Annexure",
+			{"company": "Kigali Traders", "from_date": date(2026, 12, 1), "to_date": date(2026, 12, 7)},
+		)
+		self.assertEqual((doc.period_type, doc.period_year, doc.period_month), ("Monthly", 2026, "December"))
+		self.assertEqual(doc.auto_created, 1)
+		self.assertEqual(doc.flags.period_until, date(2026, 12, 7))
+		doc.insert.assert_called_once_with(ignore_permissions=True)
+		client.fetch_annexure.assert_called_once_with(7)
+		doc.apply_remote.assert_called_once_with({"id": 7})
+
+	def test_the_last_day_of_a_month_makes_the_full_month(self):
+		doc = annexure(period_type="Monthly", period_year=2026, period_month="November")
+		doc.flags.period_until = date(2026, 11, 30)  # the run of 1 December
+		doc.set_period_dates()
+
+		self.assertEqual((doc.from_date, doc.to_date), (date(2026, 11, 1), date(2026, 11, 30)))
+
+	def test_skips_a_period_that_exists(self):
+		with mock.patch(f"{MODULE}.frappe.db.exists", return_value="RRA-ANX-2026-00001"):
+			self.assertIsNone(create_daily_annexure("Kigali Traders", date(2026, 12, 7)))
+
+	def test_success_deletes_the_earlier_days_of_the_month(self):
+		doc = annexure(auto_created=1, from_date=date(2026, 12, 1), to_date=date(2026, 12, 7))
+		client = mock.Mock()
+		client.delete_annexure.side_effect = [None, VatAnnexureApiError("down", 500)]
+
+		with (
+			mock.patch(
+				f"{MODULE}.frappe.get_all", return_value=[("RRA-ANX-1", 5), ("RRA-ANX-2", 6), ("RRA-ANX-3", None)]
+			) as get_all,
+			mock.patch(f"{MODULE}.frappe.delete_doc") as delete_doc,
+			mock.patch(f"{MODULE}.frappe.log_error"),
+		):
+			doc.delete_superseded(client)
+
+		filters = get_all.call_args.kwargs["filters"]
+		self.assertEqual(
+			filters,
+			{
+				"company": "Kigali Traders",
+				"auto_created": 1,
+				"from_date": date(2026, 12, 1),
+				"to_date": ("<", date(2026, 12, 7)),
+			},
+		)
+		self.assertEqual([c.args[0] for c in client.delete_annexure.call_args_list], [5, 6])
+		# RRA-ANX-2 stays: the app could not delete it, so the next day retries.
+		self.assertEqual([c.args[1] for c in delete_doc.call_args_list], ["RRA-ANX-1", "RRA-ANX-3"])
+
+	def test_refresh_cleans_up_only_after_a_successful_daily_fetch(self):
+		for auto_created, remote, cleans in (
+			(1, {"id": 7, "status": "generated", "fetch": {"status": "succeeded"}}, True),
+			(1, {"id": 7, "status": "awaiting_reports", "fetch": {"status": "failed"}}, False),
+			(0, {"id": 7, "status": "generated", "fetch": {"status": "succeeded"}}, False),
+		):
+			doc = annexure(auto_created=auto_created, remote_id=7, annexure_file="/private/files/x.xlsm")
+			doc.check_permission = mock.Mock()
+			doc.db_set = lambda values, value=None, **kwargs: doc.update(
+				values if isinstance(values, dict) else {values: value}
+			)
+			doc.delete_superseded = mock.Mock()
+			client = mock.Mock()
+			client.get_annexure.return_value = remote
+
+			with mock.patch(f"{MODULE}.VatAnnexureClient.from_settings", return_value=client):
+				doc.refresh_status()
+
+			self.assertEqual(doc.delete_superseded.called, cleans, (auto_created, remote))
+

@@ -57,11 +57,15 @@ doctype_list_js = {
     "Item": "public/js/item_list.js",
 }
 
-# Follow RRA VAT Annexure fetches (VAT Annexure app) whose form nobody has open.
+# RRA VAT Annexure (VAT Annexure app): follow fetches whose form nobody has open, and at 01:00
+# create each company's annexure of the month up to yesterday.
 scheduler_events = {
 	"cron": {
 		"*/2 * * * *": [
 			"jalipartners.jalipartners_app.doctype.rra_vat_annexure.rra_vat_annexure.refresh_in_progress",
+		],
+		"0 1 * * *": [
+			"jalipartners.jalipartners_app.doctype.rra_vat_annexure.rra_vat_annexure.create_daily_annexures",
 		],
 	},
 }
