@@ -77,6 +77,14 @@ class VatAnnexureClient:
 	def fetch_annexure(self, annexure_id):
 		return self._json("POST", f"/annexures/{annexure_id}/fetch")
 
+	def reuse_reports(self, annexure_id):
+		"""Fill the annexure from another one whose reports cover its period (no myRRA login).
+
+		The response body ({"data": annexure, "reused_from": {...}}), or None when none covers it.
+		"""
+		response = self._request("POST", f"/annexures/{annexure_id}/reuse", not_found_ok=True)
+		return response.json() if response is not None else None
+
 	def delete_annexure(self, annexure_id):
 		"""Delete the annexure, its reports and workbook in the app. An already deleted one is fine."""
 		self._request("DELETE", f"/annexures/{annexure_id}", not_found_ok=True)

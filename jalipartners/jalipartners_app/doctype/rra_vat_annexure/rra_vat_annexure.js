@@ -100,6 +100,9 @@ function set_indicator(frm) {
 			]),
 			"orange"
 		);
+	} else if (frm.doc.data_source) {
+		// Data taken from an earlier fetch instead of downloaded for this annexure.
+		frm.dashboard.set_headline_alert(frappe.utils.escape_html(frm.doc.data_source), "blue");
 	} else {
 		frm.dashboard.clear_headline();
 	}

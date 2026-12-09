@@ -23,6 +23,7 @@
   "fetch_started_at",
   "fetch_finished_at",
   "fetch_error",
+  "data_source",
   "fetch_screenshot_url",
   "auto_created",
   "section_totals",
@@ -93,8 +94,8 @@
    "default": "Draft",
    "fieldname": "status",
    "fieldtype": "Select",
+   "hidden": 1,
    "in_list_view": 1,
-   "in_standard_filter": 1,
    "label": "Status",
    "options": "Draft\nAwaiting Reports\nGenerated",
    "read_only": 1
@@ -291,14 +292,21 @@
    "description": "Replaced every day by the next day's annexure; the last one of each month is kept.",
    "fieldname": "auto_created",
    "fieldtype": "Check",
-   "in_standard_filter": 1,
+   "hidden": 1,
    "label": "Created by the Daily Job",
+   "read_only": 1
+  },
+  {
+   "description": "Set when the reports were not downloaded for this annexure but taken from an earlier fetch.",
+   "fieldname": "data_source",
+   "fieldtype": "Small Text",
+   "label": "Data Source",
    "read_only": 1
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-08 10:00:00.000000",
+ "modified": "2026-12-09 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Jalipartners App",
  "name": "RRA VAT Annexure",

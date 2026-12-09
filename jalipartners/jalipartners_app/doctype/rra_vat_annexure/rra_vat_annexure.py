@@ -6,6 +6,10 @@ The fetch runs in the app's queue (a minute or two), so this document follows it
 refresh_status() (polled by the form, and by the scheduler for forms nobody watches) and attaches
 the generated VatAnnexure.xlsm when it is ready.
 
+Before anyone fetches, a new annexure takes data the app already has: the same period's annexure
+(for example the daily job's full month), or the reports of an annexure whose period covers it.
+"Fetch from RRA" always downloads fresh reports.
+
 The period is a month, a quarter or custom dates. A daily job (create_daily_annexures) keeps an
 up-to-date annexure of the current month for every company: each day's replaces the previous
 day's once its fetch succeeds, and the last one of each month (the full month) is kept.
@@ -21,6 +25,8 @@ from frappe.utils import (
 	add_days,
 	cint,
 	convert_utc_to_system_timezone,
+	format_datetime,
+	formatdate,
 	get_first_day,
 	get_last_day,
 	getdate,
@@ -76,6 +82,8 @@ class RRAVATAnnexure(Document):
 				"from_date": self.from_date,
 				"to_date": self.to_date,
 				"name": ("!=", self.name),
+				# The daily job's annexures don't block one made by hand: it takes their data.
+				"auto_created": 0,
 			},
 		)
 		if duplicate:
@@ -87,8 +95,36 @@ class RRAVATAnnexure(Document):
 			)
 
 	def after_insert(self):
-		data = VatAnnexureClient.from_settings().create_annexure(self.tin, self.from_date, self.to_date)
+		client = VatAnnexureClient.from_settings()
+		data = client.create_annexure(self.tin, self.from_date, self.to_date)
 		self.apply_remote(data)
+
+		if not self.auto_created:  # the daily job always fetches fresh data
+			self.use_existing_data(client, data)
+
+	def use_existing_data(self, client, data):
+		"""Fill a new annexure from data the app already has, so nobody needs to fetch from RRA.
+
+		The app returns the existing annexure when it already has this exact period; otherwise it is
+		asked to reuse the reports of an annexure whose period covers this one.
+		"""
+		if data.get("status") == "generated":
+			fetched = to_system_datetime((data.get("fetch") or {}).get("finished_at") or data.get("generated_at"))
+			source = _("This period was already fetched on {0}.").format(format_datetime(fetched))
+		else:
+			reused = client.reuse_reports(self.remote_id)
+			if not reused:
+				return  # nothing covers it: Fetch from RRA
+			data = reused["data"]
+			self.apply_remote(data)
+			source = reused_from_message(reused["reused_from"])
+
+		self.db_set(
+			"data_source",
+			source + " " + _("Click Fetch Again from RRA to download the latest data."),
+			update_modified=False,
+		)
+		self._sync_workbook(client, data, previous_generated_at=None)
 
 	@frappe.whitelist()
 	def fetch_from_rra(self):
@@ -96,6 +132,7 @@ class RRAVATAnnexure(Document):
 		self.check_permission("write")
 		self._ensure_remote()
 		self.apply_remote(VatAnnexureClient.from_settings().fetch_annexure(self.remote_id))
+		self.db_set("data_source", None, update_modified=False)
 
 	@frappe.whitelist()
 	def refresh_status(self):
@@ -106,11 +143,7 @@ class RRAVATAnnexure(Document):
 		data = client.get_annexure(self.remote_id)
 		previous_generated_at = self.generated_at
 		self.apply_remote(data)
-
-		if data.get("download_url") and (
-			not self.annexure_file or self.generated_at != previous_generated_at
-		):
-			self._attach_workbook(data["file_name"], client.download_annexure(self.remote_id))
+		self._sync_workbook(client, data, previous_generated_at)
 
 		if self.auto_created and self.status == "Generated" and self.fetch_status == "Succeeded":
 			self.delete_superseded(client)
@@ -152,7 +185,11 @@ class RRAVATAnnexure(Document):
 			fields=["name", "remote_id"],
 			as_list=True,
 		):
-			if remote_id:
+			# Someone's own annexure of the same period shares it in the app: keep it there.
+			shared = remote_id and frappe.db.exists(
+				"RRA VAT Annexure", {"remote_id": remote_id, "name": ("!=", name), "auto_created": 0}
+			)
+			if remote_id and not shared:
 				try:
 					client.delete_annexure(remote_id)
 				except VatAnnexureApiError:
@@ -165,6 +202,13 @@ class RRAVATAnnexure(Document):
 		"""Copy the app's view of the annexure onto this document."""
 		self.db_set(remote_values(data), notify=True)
 		self.db_set("last_synced_on", now_datetime(), update_modified=False)
+
+	def _sync_workbook(self, client, data, previous_generated_at):
+		"""Attach the generated workbook when there is none yet or it was regenerated."""
+		if data.get("download_url") and (
+			not self.annexure_file or self.generated_at != previous_generated_at
+		):
+			self._attach_workbook(data["file_name"], client.download_annexure(self.remote_id))
 
 	def _ensure_remote(self):
 		if not self.remote_id:
@@ -214,6 +258,21 @@ def period_bounds(period_type, year, month=None, quarter=None):
 
 	start = date(year, first_month, 1)
 	return start, getdate(get_last_day(date(year, first_month + months - 1, 1)))
+
+
+def reused_from_message(reused_from):
+	"""Where reused reports came from, for the Data Source field."""
+	period = reused_from["period"]
+	source = frappe.db.get_value("RRA VAT Annexure", {"remote_id": reused_from["id"]}, "name")
+	message = _("Taken from the reports of {0} to {1}").format(
+		formatdate(period["start"]), formatdate(period["end"])
+	)
+	if source:
+		message += f" ({source})"
+	attached = to_system_datetime(reused_from.get("reports_attached_at"))
+	if attached:
+		message += ", " + _("downloaded on {0}").format(format_datetime(attached))
+	return message + "."
 
 
 def remote_values(data):

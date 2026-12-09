@@ -73,11 +73,12 @@ deliberately different from the `vat-annexure` Page on the `vat-automation-phase
 |---|---|
 | `period_type` | **Monthly** (`period_year` + `period_month`), **Quarterly** (`period_year` + `period_quarter`) or **Custom**. The form defaults to last month. |
 | `company`, `from_date`, `to_date` | Set once. For Monthly and Quarterly, the dates are filled in from the period, and an unfinished period ends today. For Custom, you pick them. `to_date` can't be in the future, and each company can have only one annexure per period. |
-| `auto_created` | Set when the daily job created the annexure (see below) |
-| `status` | `Draft` (not yet in the app), `Awaiting Reports` or `Generated` |
+| `auto_created` | Hidden. Set when the daily job created the annexure (see below). |
+| `status` | Hidden on the form (the list's indicator shows it): `Draft` (not yet in the app), `Awaiting Reports` or `Generated` |
 | `fetch_status`, `fetch_error`, `fetch_started_at`, `fetch_finished_at` | Progress of the last fetch from RRA |
 | Totals | Sales rows, total sales (VAT exclusive), taxable sales, sales VAT, purchase rows, purchases without VAT, purchase VAT |
 | `issue_count`, `issues` | Rows that RRA's **Validate** button would reject |
+| `data_source` | Where the data came from when it was taken from an earlier fetch instead of downloaded (see *Data already fetched*) |
 | `annexure_file` | The generated `VatAnnexure.xlsm`, attached as a **private** File and replaced when it is regenerated |
 | `remote_id` | The annexure's id in the app |
 
@@ -114,6 +115,26 @@ workspace links), `bench build --app jalipartners` and `bench restart`.
    `login: Invalid TIN or password`, and **View Failure Screenshot** shows the myRRA page at
    that moment. Fix the cause, for example the password in VAT Annexure Company, then click
    **Fetch Again from RRA**.
+
+## Data already fetched
+
+When a new annexure is saved, it first tries the data the app already has. A fetch from RRA is
+only needed when nothing fits (`use_existing_data`, in `after_insert`):
+
+1. **Same period:** the app already has an annexure for exactly this period, for example the
+   daily job's full month. It is generated already, so its totals and workbook are used as they are.
+2. **A period that covers it:** the app copies the Sale and Purchase reports of an annexure
+   whose period contains this one (API `POST /annexures/{id}/reuse`). For example, the full
+   month covers 5–20 of that month, and a quarter covers its months. The workbook keeps only the
+   rows dated in this annexure's period. If several qualify, the one with the newest reports is used.
+3. **Neither:** the annexure waits for **Fetch from RRA**, as before.
+
+**Data Source** (and a blue banner) says where the data came from and when it was downloaded.
+**Fetch Again from RRA** always downloads fresh reports and clears it.
+
+Annexures the daily job made don't block one made by hand for the same period: both then share
+the app's annexure, and the job's cleanup never deletes an app annexure that a hand-made one
+uses. The daily job itself never reuses data; it always fetches.
 
 ## Daily annexure
 

@@ -238,3 +238,88 @@ class TestDailyAnnexure(FrappeTestCase):
 
 			self.assertEqual(doc.delete_superseded.called, cleans, (auto_created, remote))
 
+
+class TestExistingData(FrappeTestCase):
+	"""A new annexure takes data the app already has instead of fetching from RRA."""
+
+	def new(self, **values):
+		doc = annexure(remote_id=9, **values)
+		doc.db_set = mock.Mock()
+		doc.apply_remote = mock.Mock()
+		doc._attach_workbook = mock.Mock()
+		return doc
+
+	def test_the_same_period_already_generated_is_used_as_is(self):
+		doc = self.new()
+		client = mock.Mock()
+		data = {
+			"id": 9,
+			"status": "generated",
+			"fetch": {"finished_at": "2026-12-01T23:03:00.000000Z"},
+			"download_url": "https://vat.example.com/api/v1/annexures/9/download",
+			"file_name": "VatAnnexure.xlsm",
+		}
+
+		doc.use_existing_data(client, data)
+
+		client.reuse_reports.assert_not_called()
+		client.fetch_annexure.assert_not_called()
+		self.assertIn("already fetched", doc.db_set.call_args.args[1])
+		doc._attach_workbook.assert_called_once_with("VatAnnexure.xlsm", client.download_annexure.return_value)
+
+	def test_a_covering_annexure_is_reused(self):
+		doc = self.new()
+		client = mock.Mock()
+		reused = {"id": 9, "status": "generated", "download_url": "u", "file_name": "VatAnnexure.xlsm"}
+		client.reuse_reports.return_value = {
+			"data": reused,
+			"reused_from": {
+				"id": 4,
+				"period": {"start": "2026-11-01", "end": "2026-11-30"},
+				"reports_attached_at": None,
+			},
+		}
+
+		with mock.patch(f"{MODULE}.frappe.db.get_value", return_value="RRA-ANX-2026-00012"):
+			doc.use_existing_data(client, {"id": 9, "status": "awaiting_reports"})
+
+		client.reuse_reports.assert_called_once_with(9)
+		client.fetch_annexure.assert_not_called()
+		doc.apply_remote.assert_called_once_with(reused)
+		self.assertIn("(RRA-ANX-2026-00012)", doc.db_set.call_args.args[1])
+		doc._attach_workbook.assert_called_once()
+
+	def test_nothing_to_reuse_waits_for_a_fetch(self):
+		doc = self.new()
+		client = mock.Mock()
+		client.reuse_reports.return_value = None
+
+		doc.use_existing_data(client, {"id": 9, "status": "awaiting_reports"})
+
+		doc.db_set.assert_not_called()
+		doc._attach_workbook.assert_not_called()
+
+	def test_the_daily_job_never_reuses(self):
+		doc = self.new(auto_created=1, tin="101234567", from_date="2026-12-01", to_date="2026-12-07")
+		doc.use_existing_data = mock.Mock()
+		client = mock.Mock()
+
+		with mock.patch(f"{MODULE}.VatAnnexureClient.from_settings", return_value=client):
+			doc.after_insert()
+
+		doc.use_existing_data.assert_not_called()
+
+	def test_cleanup_keeps_an_app_annexure_shared_with_a_manual_one(self):
+		doc = annexure(auto_created=1, from_date=date(2026, 12, 1), to_date=date(2026, 12, 7))
+		client = mock.Mock()
+
+		with (
+			mock.patch(f"{MODULE}.frappe.get_all", return_value=[("RRA-ANX-1", 5)]),
+			mock.patch(f"{MODULE}.frappe.db.exists", return_value="RRA-ANX-7"),
+			mock.patch(f"{MODULE}.frappe.delete_doc") as delete_doc,
+		):
+			doc.delete_superseded(client)
+
+		client.delete_annexure.assert_not_called()
+		delete_doc.assert_called_once()
+
