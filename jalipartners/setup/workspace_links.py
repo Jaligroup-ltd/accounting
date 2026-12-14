@@ -12,16 +12,19 @@ WORKSPACE = "Accounting"
 CARD = "Tax Masters"
 AFTER_SHORTCUT = "Trial Balance"
 
-# Links added to the CARD of the WORKSPACE, in this order.
+# Links added to the CARD of the WORKSPACE, in this order. An existing link to the same doctype
+# gets this label. ("VAT Annexure Settings" is the companies' myRRA logins, as on Home; the
+# doctype of that name holds the app's URL and token, hence "Connection".)
 CARD_LINKS = [
-	{"label": "VAT Annexure", "doctype": "RRA VAT Annexure"},
-	{"label": "VAT Annexure Company", "doctype": "VAT Annexure Company"},
-	{"label": "VAT Annexure Settings", "doctype": "VAT Annexure Settings"},
+	{"label": "VAT Annexure List", "doctype": "RRA VAT Annexure"},
+	{"label": "VAT Annexure Settings", "doctype": "VAT Annexure Company"},
+	{"label": "VAT Annexure Connection", "doctype": "VAT Annexure Settings"},
 ]
 
-# Shortcuts at the top of the WORKSPACE, after AFTER_SHORTCUT.
+# Shortcuts at the top of the WORKSPACE, after AFTER_SHORTCUT. An existing shortcut to the same
+# doctype gets this label.
 SHORTCUTS = [
-	{"label": "VAT Annexure", "doctype": "RRA VAT Annexure"},
+	{"label": "VAT Annexure List", "doctype": "RRA VAT Annexure"},
 ]
 
 
@@ -30,8 +33,8 @@ HOME = "Home"
 HOME_OLD_CARD = "Stock"
 HOME_CARD = "VAT & Tax"
 HOME_CARD_LINKS = [
-	{"label": "VAT Annexure", "doctype": "RRA VAT Annexure"},
-	{"label": "VAT Annexure Company", "doctype": "VAT Annexure Company"},
+	{"label": "VAT Annexure List", "doctype": "RRA VAT Annexure"},
+	{"label": "VAT Annexure Settings", "doctype": "VAT Annexure Company"},
 	{"label": "Item Tax Template", "doctype": "Item Tax Template"},
 	{"label": "Tax Category", "doctype": "Tax Category"},
 ]
@@ -118,10 +121,19 @@ def _save(ws):
 
 
 def _add_card_link(ws, link):
-	if any(
-		row.type == "Link" and row.link_type == "DocType" and row.link_to == link["doctype"] for row in ws.links
-	):
-		return False
+	existing = next(
+		(
+			row
+			for row in ws.links
+			if row.type == "Link" and row.link_type == "DocType" and row.link_to == link["doctype"]
+		),
+		None,
+	)
+	if existing:
+		if existing.label == link["label"]:
+			return False
+		existing.label = link["label"]
+		return True
 
 	rows = list(ws.links)
 	card = next((i for i, row in enumerate(rows) if row.type == "Card Break" and row.label == CARD), None)
@@ -149,17 +161,34 @@ def _add_card_link(ws, link):
 
 def _add_shortcut(ws, shortcut):
 	changed = False
+	content = json.loads(ws.content or "[]")
+
+	existing = next(
+		(s for s in ws.shortcuts if s.type == "DocType" and s.link_to == shortcut["doctype"]), None
+	)
+	if existing and existing.label != shortcut["label"]:
+		for block in content:  # the layout refers to shortcuts by label
+			if block.get("type") == "shortcut" and block["data"].get("shortcut_name") == existing.label:
+				block["data"]["shortcut_name"] = shortcut["label"]
+		ws.content = json.dumps(content)
+		existing.label = shortcut["label"]
+		changed = True
+
 	if not any(
 		s.label == shortcut["label"] or (s.type == "DocType" and s.link_to == shortcut["doctype"])
 		for s in ws.shortcuts
 	):
 		ws.append(
 			"shortcuts",
-			{"type": "DocType", "link_to": shortcut["doctype"], "label": shortcut["label"], "doc_view": "List"},
+			{
+				"type": "DocType",
+				"link_to": shortcut["doctype"],
+				"label": shortcut["label"],
+				"doc_view": "List",
+			},
 		)
 		changed = True
 
-	content = json.loads(ws.content or "[]")
 	if not any(
 		block.get("type") == "shortcut" and block["data"].get("shortcut_name") == shortcut["label"]
 		for block in content
