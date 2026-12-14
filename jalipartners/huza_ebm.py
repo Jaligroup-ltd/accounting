@@ -313,7 +313,8 @@ def _build_payload(doc, huza_items, invoice_number, phone, tin, purchase_code):
         "modifier_name": "SYSTEM",
         "modifier_id": "SYSTEM",
         "print_size": "A4",
-        "report_number": str(random.randint(100000, 999999999)),
+        # Display-only report number for the Huza receipt; not a token or secret.
+        "report_number": str(random.randint(100000, 999999999)),  # nosec B311
         "items": lines,
         "invoice_number": invoice_number,
     }

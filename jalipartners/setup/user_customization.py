@@ -204,9 +204,7 @@ def setup_super_staff():
 	for i, (doctype, src) in enumerate(sorted(targets.items()), start=1):
 		values = {}
 		for ptype in SUPER_STAFF_PERMS:
-			if ptype in SUPER_STAFF_DENIED_PERMS:
-				values[ptype] = 0
-			elif doctype in SUPER_STAFF_SETTINGS_READ_ONLY and ptype != "read":
+			if ptype in SUPER_STAFF_DENIED_PERMS or (doctype in SUPER_STAFF_SETTINGS_READ_ONLY and ptype != "read"):
 				values[ptype] = 0
 			else:
 				values[ptype] = src[ptype]

@@ -1,10 +1,10 @@
 import json
 
 import frappe
-from frappe import _
 from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import (
 	create_journal_entry_bts,
 )
+from frappe import _
 
 MAX_SYNC_ROWS = 40
 

@@ -1,0 +1,142 @@
+name: Security
+
+# SAST for the jalipartners app. High-severity findings fail the run and so
+# block merges once this workflow is a required check.
+# Local equivalents and triage rules: SECURITY_TOOLING.md.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - develop
+      - main
+  schedule:
+    - cron: "0 3 * * 1" # Mondays 03:00 UTC: picks up new rules against unchanged code
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  SEMGREP_VERSION: "1.189.0"
+  BANDIT_VERSION: "1.9.4"
+  ESLINT_VERSION: "9.39.1"
+  ESLINT_SECURITY_VERSION: "3.0.1"
+
+jobs:
+  semgrep:
+    name: Semgrep (full repo)
+    runs-on: ubuntu-latest
+    # Frappe-specific Semgrep rules run separately in linter.yml.
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install Semgrep
+        run: pip install "semgrep==${SEMGREP_VERSION}"
+
+      - name: Report all findings
+        run: |
+          semgrep scan --metrics=off \
+            --config p/python --config p/owasp-top-ten \
+            --config p/security-audit --config p/javascript \
+            --text --sarif-output=semgrep.sarif
+
+      - name: Fail on high severity (ERROR)
+        run: |
+          semgrep scan --metrics=off --error --severity ERROR \
+            --config p/python --config p/owasp-top-ten \
+            --config p/security-audit --config p/javascript
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: semgrep-report
+          path: semgrep.sarif
+          if-no-files-found: ignore
+
+  bandit:
+    name: Bandit (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install Bandit
+        run: pip install "bandit[toml]==${BANDIT_VERSION}"
+
+      - name: Report all findings
+        run: |
+          bandit -c pyproject.toml -r jalipartners \
+            -x '*/test_*.py,jalipartners/tests' \
+            -f txt -o bandit-report.txt --exit-zero
+          cat bandit-report.txt
+
+      - name: Fail on medium severity and above
+        run: |
+          bandit -c pyproject.toml -r jalipartners \
+            -x '*/test_*.py,jalipartners/tests' \
+            --severity-level medium
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bandit-report
+          path: bandit-report.txt
+          if-no-files-found: ignore
+
+  gitleaks:
+    name: gitleaks (full history)
+    runs-on: ubuntu-latest
+    # The pre-commit hook only sees staged changes and can be skipped with
+    # --no-verify; this job is the enforced check.
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks (checksum verified)
+        run: |
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$tarball" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "$tarball" gitleaks
+          sudo mv gitleaks /usr/local/bin/
+
+      - name: Scan git history
+        run: gitleaks git . --config .gitleaks.toml --redact --no-banner -v
+
+  eslint-security:
+    name: ESLint security (client scripts)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+
+      - name: Install ESLint and security plugin
+        run: |
+          npm install --no-save --no-package-lock \
+            "eslint@${ESLINT_VERSION}" "eslint-plugin-security@${ESLINT_SECURITY_VERSION}"
+
+      - name: Run ESLint security rules
+        # "error" rules fail the job; "warn" rules are printed for review.
+        run: npx eslint -c eslint.security.config.mjs jalipartners

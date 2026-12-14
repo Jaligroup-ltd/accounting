@@ -21,7 +21,7 @@ def get_ar_ageing(company=None):
 		}
 	)
 
-	columns, data, *_ = ar_execute(filters)
+	_columns, data, *_ = ar_execute(filters)
 
 	buckets = {"Current": 0, "1-30": 0, "31-60": 0, "61-90": 0, "90+": 0}
 	# Note: in AR report, range1 = 0-30 by default. Adjust labels to taste.

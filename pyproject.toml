@@ -19,19 +19,25 @@ build-backend = "flit_core.buildapi"
 [tool.bench.dev-dependencies]
 # package_name = "~=1.1.0"
 
+# Lint rules follow Frappe's app conventions (tabs, ~110 columns).
+# Linting is enforced by pre-commit; see SECURITY_TOOLING.md.
 [tool.ruff]
 line-length = 110
+indent-width = 4
 target-version = "py310"
+extend-exclude = ["node_modules"]
 
 [tool.ruff.lint]
 select = [
-    "F",
-    "E",
-    "W",
-    "I",
-    "UP",
-    "B",
-    "RUF",
+    "F",   # pyflakes
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "SIM", # flake8-simplify
+    "C90", # McCabe complexity
+    "RUF", # ruff-specific
 ]
 ignore = [
     "B017", # assertRaises(Exception) - should be more specific
@@ -50,7 +56,21 @@ ignore = [
 ]
 typing-modules = ["frappe.types.DF"]
 
+[tool.ruff.lint.mccabe]
+# Agreed starting point; lower it once the codebase settles.
+max-complexity = 15
+
+[tool.ruff.lint.isort]
+known-first-party = ["jalipartners"]
+known-third-party = ["frappe", "erpnext"]
+
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "tab"
 docstring-code-format = true
+
+# Bandit (Python SAST). Run with: bandit -c pyproject.toml -r jalipartners
+[tool.bandit]
+exclude_dirs = ["jalipartners/tests", "node_modules"]
+# Test modules that live next to their DocType (test_*.py) are excluded via
+# the CLI pattern in security.yml / SECURITY_TOOLING.md.

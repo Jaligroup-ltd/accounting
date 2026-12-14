@@ -322,4 +322,3 @@ class TestExistingData(FrappeTestCase):
 
 		client.delete_annexure.assert_not_called()
 		delete_doc.assert_called_once()
-

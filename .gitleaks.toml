@@ -1,0 +1,11 @@
+# gitleaks configuration: default rules plus project allowlists.
+# Every allowlist entry needs a justification. See SECURITY_TOOLING.md.
+title = "jalipartners gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Frappe layout fieldnames (column_break_*, section_break_*, tab_break_*) in DocType JSON sit next to fields like api_token and trip generic-api-key; they are not secrets."
+regexTarget = "secret"
+regexes = ['''^(column|section|tab)_break(_\w+)?$''']
