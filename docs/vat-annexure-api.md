@@ -60,11 +60,12 @@ The app's API is documented in its repo: `docs/api.md`.
 | `enabled` | Unticking it sets the company inactive in the app, which then refuses new annexures and fetches for it |
 | `synced_tin`, `synced_on` | Read-only. The company is found in the app by `synced_tin`, so changing the TIN updates the same company. |
 
-Permissions: **Super Admin** and **Company Admin** only. A Company Admin sees only their own
-company, through the usual Company User Permissions. Nobody else can open it, not even to
-read it. Super Staff doesn't get it either: it is in `SUPER_STAFF_BLOCKED_DOCTYPES`. The
-patch `vat_annexure_company_admins_only` removed the Custom DocPerms that an earlier Super
-Staff sync had copied.
+Permissions:
+- **Super Admin** and **Company Admin**: full access. A Company Admin sees only their own company, through the usual Company User Permissions.
+- **Super Staff**: read and write, so they can open a company and change its TIN, myRRA password or Enabled. They cannot create or delete one.
+- Nobody else can open it, not even to read it.
+
+The doctype is in `SUPER_STAFF_BLOCKED_DOCTYPES`, so the Super Staff sync never copies other roles' permissions onto it; Super Staff's row lives in the doctype JSON instead. The patch `vat_annexure_company_admins_only` removed the Custom DocPerms that an earlier sync had copied.
 
 **RRA VAT Annexure** (`/app/rra-vat-annexure`), named `RRA-ANX-YYYY-#####`. Its route is
 deliberately different from the `vat-annexure` Page on the `vat-automation-phase-one` branch.
