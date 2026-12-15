@@ -56,7 +56,11 @@ function months(frm) {
 // Mirrors set_period_dates() on the server, which has the last word when saving.
 function set_period_dates(frm) {
 	const { period_type, period_year } = frm.doc;
-	if (!frm.is_new() || period_type === "Custom" || !period_year) return;
+	if (!frm.is_new()) return;
+	if (period_type === "Custom" || !period_year) {
+		set_to_date_note(frm, "");
+		return;
+	}
 
 	let first_month, count;
 	if (period_type === "Monthly") {
@@ -71,7 +75,20 @@ function set_period_dates(frm) {
 	const from_date = frappe.datetime.obj_to_str(new Date(period_year, first_month, 1));
 	const last_day = frappe.datetime.obj_to_str(new Date(period_year, first_month + count, 0));
 	const today = frappe.datetime.get_today();
-	frm.set_value({ from_date, to_date: last_day > today ? today : last_day });
+	const unfinished = last_day > today;
+	frm.set_value({ from_date, to_date: unfinished ? today : last_day });
+	set_to_date_note(
+		frm,
+		unfinished
+			? __("This period is not finished yet, so it ends today ({0}).", [
+					frappe.datetime.str_to_user(today),
+			  ])
+			: ""
+	);
+}
+
+function set_to_date_note(frm, note) {
+	frm.set_df_property("to_date", "description", note);
 }
 
 function in_progress(frm) {

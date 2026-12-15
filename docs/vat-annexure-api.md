@@ -37,7 +37,7 @@ The app's API is documented in its repo: `docs/api.md`.
 | `jalipartners_app/doctype/vat_annexure_company/` | One record per Company: the TIN and the myRRA password, synced to the app on save |
 | `jalipartners_app/doctype/rra_vat_annexure/` | One record per company and period: buttons, polling, totals, issues and the attached `.xlsm` |
 | `hooks.py` → `scheduler_events` | `refresh_in_progress` every 2 minutes, for fetches whose form is closed; `create_daily_annexures` at 01:00 |
-| `setup/workspace_links.py` | `after_migrate`: adds the three doctypes to **Accounting → Tax Masters** and a **VAT Annexure** shortcut. ERPNext resets its workspaces on migrate, so they are re-added every time. |
+| `setup/workspace_links.py` | `after_migrate`: adds the three doctypes to **Accounting → Tax Masters** and a **VAT Annexure List** shortcut, and replaces the Stock card on **Home** with **VAT & Tax**. ERPNext resets its workspaces on migrate, so they are re-added every time. Menu labels: RRA VAT Annexure → *VAT Annexure List*, VAT Annexure Company → *VAT Annexure Settings*, VAT Annexure Settings → *VAT Annexure Connection*. |
 
 ## The DocTypes
 
@@ -60,11 +60,12 @@ The app's API is documented in its repo: `docs/api.md`.
 | `enabled` | Unticking it sets the company inactive in the app, which then refuses new annexures and fetches for it |
 | `synced_tin`, `synced_on` | Read-only. The company is found in the app by `synced_tin`, so changing the TIN updates the same company. |
 
-Permissions: **Super Admin** and **Company Admin** only. A Company Admin sees only their own
-company, through the usual Company User Permissions. Nobody else can open it, not even to
-read it. Super Staff doesn't get it either: it is in `SUPER_STAFF_BLOCKED_DOCTYPES`. The
-patch `vat_annexure_company_admins_only` removed the Custom DocPerms that an earlier Super
-Staff sync had copied.
+Permissions:
+- **Super Admin** and **Company Admin**: full access. A Company Admin sees only their own company, through the usual Company User Permissions.
+- **Super Staff**: read and write, so they can open a company and change its TIN, myRRA password or Enabled. They cannot create or delete one.
+- Nobody else can open it, not even to read it.
+
+The doctype is in `SUPER_STAFF_BLOCKED_DOCTYPES`, so the Super Staff sync never copies other roles' permissions onto it; Super Staff's row lives in the doctype JSON instead. The patch `vat_annexure_company_admins_only` removed the Custom DocPerms that an earlier sync had copied.
 
 **RRA VAT Annexure** (`/app/rra-vat-annexure`), named `RRA-ANX-YYYY-#####`. Its route is
 deliberately different from the `vat-annexure` Page on the `vat-automation-phase-one` branch.

@@ -111,6 +111,12 @@
    "report": 1,
    "role": "Company Admin",
    "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Super Staff",
+   "write": 1
   }
  ],
  "sort_field": "company",

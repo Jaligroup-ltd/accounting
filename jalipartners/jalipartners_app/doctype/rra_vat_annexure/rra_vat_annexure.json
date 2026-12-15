@@ -9,7 +9,6 @@
  "field_order": [
   "company",
   "tin",
-  "column_break_1",
   "period_type",
   "period_year",
   "period_month",
@@ -63,10 +62,6 @@
    "read_only": 1
   },
   {
-   "fieldname": "column_break_1",
-   "fieldtype": "Column Break"
-  },
-  {
    "fieldname": "from_date",
    "fieldtype": "Date",
    "in_list_view": 1,
@@ -76,7 +71,6 @@
    "set_only_once": 1
   },
   {
-   "description": "Filled in from the period. An unfinished period ends today.",
    "fieldname": "to_date",
    "fieldtype": "Date",
    "in_list_view": 1,
@@ -306,7 +300,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-09 11:00:00.000000",
+ "modified": "2026-12-14 10:30:00.000000",
  "modified_by": "Administrator",
  "module": "Jalipartners App",
  "name": "RRA VAT Annexure",
