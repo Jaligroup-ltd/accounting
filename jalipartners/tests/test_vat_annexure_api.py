@@ -78,7 +78,7 @@ class TestVatAnnexureClient(FrappeTestCase):
 		with self.assertRaises(VatAnnexureApiError) as raised:
 			self.client.me()
 
-		self.assertIn("VAT Annexure Settings", str(raised.exception))
+		self.assertIn("VAT Annexure Connection", str(raised.exception))
 
 	def test_an_unreachable_app_is_reported(self):
 		self.request.side_effect = requests.exceptions.ConnectionError()

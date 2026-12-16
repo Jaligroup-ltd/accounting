@@ -64,10 +64,10 @@ class RRAVATAnnexure(Document):
 		)
 		if not vat_company:
 			frappe.throw(
-				_("Add {0}'s myRRA login in VAT Annexure Company first.").format(frappe.bold(self.company))
+				_("Add {0}'s myRRA login in VAT Annexure Settings first.").format(frappe.bold(self.company))
 			)
 		if not vat_company.enabled:
-			frappe.throw(_("{0} is disabled in VAT Annexure Company.").format(frappe.bold(self.company)))
+			frappe.throw(_("{0} is disabled in VAT Annexure Settings.").format(frappe.bold(self.company)))
 		self.tin = vat_company.tin
 
 		if getdate(self.to_date) < getdate(self.from_date):
@@ -109,7 +109,9 @@ class RRAVATAnnexure(Document):
 		asked to reuse the reports of an annexure whose period covers this one.
 		"""
 		if data.get("status") == "generated":
-			fetched = to_system_datetime((data.get("fetch") or {}).get("finished_at") or data.get("generated_at"))
+			fetched = to_system_datetime(
+				(data.get("fetch") or {}).get("finished_at") or data.get("generated_at")
+			)
 			source = _("This period was already fetched on {0}.").format(format_datetime(fetched))
 		else:
 			reused = client.reuse_reports(self.remote_id)
@@ -325,7 +327,7 @@ def to_system_datetime(value):
 
 def refresh_in_progress():
 	"""Scheduler: follow fetches whose form nobody has open (every few minutes)."""
-	if not frappe.db.get_single_value("VAT Annexure Settings", "enabled"):
+	if not frappe.db.get_single_value("VAT Annexure Connection", "enabled"):
 		return
 
 	for name in frappe.get_all(
@@ -347,7 +349,7 @@ def create_daily_annexures():
 	On the 1st, yesterday is the last day of the previous month, so that run makes the full month,
 	which is kept: the next ones belong to the new month.
 	"""
-	if not frappe.db.get_single_value("VAT Annexure Settings", "enabled"):
+	if not frappe.db.get_single_value("VAT Annexure Connection", "enabled"):
 		return
 
 	day = getdate(add_days(today(), -1))

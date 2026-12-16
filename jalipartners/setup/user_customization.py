@@ -52,10 +52,10 @@ SUPER_STAFF_BLOCKED_DOCTYPES = {
 	"Bank Credential",
 	"Deleted Document",
 	# Their permissions live in the doctypes themselves: VAT Annexure Company (myRRA
-	# credentials) gives Super Staff read and write; VAT Annexure Settings (the app's token)
+	# credentials) gives Super Staff read and write; VAT Annexure Connection (the app's token)
 	# is Super Admin and System Manager only
 	"VAT Annexure Company",
-	"VAT Annexure Settings",
+	"VAT Annexure Connection",
 }
 # Global settings doctypes Super Staff may read but never change
 SUPER_STAFF_SETTINGS_READ_ONLY = {

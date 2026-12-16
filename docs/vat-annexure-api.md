@@ -15,7 +15,7 @@ IAS sends it the company logins and the requests, follows the progress, and atta
 finished workbook.
 
 ```
-VAT Annexure Settings (API URL + token)
+VAT Annexure Connection (API URL + token)
         │
 VAT Annexure Company ── on save ──► POST/PATCH /api/v1/companies/{tin}   (TIN + myRRA password)
         │
@@ -33,15 +33,28 @@ The app's API is documented in its repo: `docs/api.md`.
 | File | Purpose |
 |---|---|
 | `vat_annexure_api.py` | `VatAnnexureClient`: HTTP client for `/api/v1`. Every failure becomes a readable `VatAnnexureApiError`. |
-| `jalipartners_app/doctype/vat_annexure_settings/` | Single doctype with the URL, the token (Password field) and the **Test Connection** button |
+| `jalipartners_app/doctype/vat_annexure_connection/` | Single doctype with the URL, the token (Password field) and the **Test Connection** button |
 | `jalipartners_app/doctype/vat_annexure_company/` | One record per Company: the TIN and the myRRA password, synced to the app on save |
 | `jalipartners_app/doctype/rra_vat_annexure/` | One record per company and period: buttons, polling, totals, issues and the attached `.xlsm` |
 | `hooks.py` → `scheduler_events` | `refresh_in_progress` every 2 minutes, for fetches whose form is closed; `create_daily_annexures` at 01:00 |
-| `setup/workspace_links.py` | `after_migrate`: adds the three doctypes to **Accounting → Tax Masters** and a **VAT Annexure List** shortcut, and replaces the Stock card on **Home** with **VAT & Tax**. ERPNext resets its workspaces on migrate, so they are re-added every time. Menu labels: RRA VAT Annexure → *VAT Annexure List*, VAT Annexure Company → *VAT Annexure Settings*, VAT Annexure Settings → *VAT Annexure Connection*. |
+| `setup/workspace_links.py` | `after_migrate`: adds the three doctypes to **Accounting → Tax Masters** and a **VAT Annexure List** shortcut, and replaces the Stock card on **Home** with **VAT & Tax**. ERPNext resets its workspaces on migrate, so they are re-added every time. Menu labels: RRA VAT Annexure → *VAT Annexure List*, VAT Annexure Company → *VAT Annexure Settings*, VAT Annexure Connection keeps its name. |
 
 ## The DocTypes
 
-**VAT Annexure Settings** (`/app/vat-annexure-settings`), editable by System Manager and Super Admin:
+Users see one name for each page, in the menu, the page title and the search bar:
+
+| DocType (code, URL) | Name shown |
+|---|---|
+| RRA VAT Annexure | **VAT Annexure List** for the list, **VAT Annexure** for one document |
+| VAT Annexure Company | **VAT Annexure Settings** |
+| VAT Annexure Connection | **VAT Annexure Connection** |
+
+The first two names come from `translations/en.csv`, so they apply to users whose language is
+English. `rra_vat_annexure_list.js` sets the list title and `public/js/vat_annexure_search.js`
+drops the "List" that Frappe's search adds to "VAT Annexure Settings". VAT Annexure Connection was
+called VAT Annexure Settings until the patch `rename_vat_annexure_settings_to_connection`.
+
+**VAT Annexure Connection** (`/app/vat-annexure-connection`), editable by System Manager and Super Admin:
 
 | Field | Notes |
 |---|---|
@@ -95,7 +108,7 @@ workspace links), `bench build --app jalipartners` and `bench restart`.
    - Create a user, for example "IAS integration", with the role **Accountant**.
    - On **API tokens**, create a token that acts as that user, and copy it.
    - Or on its server: `php artisan app:create-api-token <email> --name="IAS"`.
-2. **In IAS**, open **VAT Annexure Settings**:
+2. **In IAS**, open **VAT Annexure Connection**:
    - Tick **Enabled**.
    - Enter the API URL and paste the token.
    - Save, then click **Test Connection**. It should say *Connected as IAS integration (accountant)*. If the token's user is a Viewer, the test fails.
@@ -174,7 +187,7 @@ stays.
 
 | Symptom | Cause |
 |---|---|
-| "The VAT Annexure app rejected the API token" | The token was revoked, or mistyped in Settings |
+| "The VAT Annexure app rejected the API token" | The token was revoked, or mistyped in VAT Annexure Connection |
 | "The API token's user is not allowed…" | The token's user in the app is a Viewer |
 | "Could not reach the VAT Annexure app" | Wrong URL, the app is down, or a firewall is in the way |
 | Stuck on *Queued* | The app's queue worker is not running (see that repo's README, "Fetch from RRA stays on Waiting to start") |

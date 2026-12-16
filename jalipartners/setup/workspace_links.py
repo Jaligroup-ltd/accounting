@@ -13,12 +13,13 @@ CARD = "Tax Masters"
 AFTER_SHORTCUT = "Trial Balance"
 
 # Links added to the CARD of the WORKSPACE, in this order. An existing link to the same doctype
-# gets this label. ("VAT Annexure Settings" is the companies' myRRA logins, as on Home; the
-# doctype of that name holds the app's URL and token, hence "Connection".)
+# gets this label. Labels must match the page titles: translations/en.csv shows RRA VAT Annexure
+# as "VAT Annexure" (its list as "VAT Annexure List") and VAT Annexure Company as "VAT Annexure
+# Settings".
 CARD_LINKS = [
 	{"label": "VAT Annexure List", "doctype": "RRA VAT Annexure"},
 	{"label": "VAT Annexure Settings", "doctype": "VAT Annexure Company"},
-	{"label": "VAT Annexure Connection", "doctype": "VAT Annexure Settings"},
+	{"label": "VAT Annexure Connection", "doctype": "VAT Annexure Connection"},
 ]
 
 # Shortcuts at the top of the WORKSPACE, after AFTER_SHORTCUT. An existing shortcut to the same

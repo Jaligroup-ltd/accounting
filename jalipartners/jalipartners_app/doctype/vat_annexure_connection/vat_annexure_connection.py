@@ -8,7 +8,7 @@ from frappe.utils import now_datetime
 from jalipartners.vat_annexure_api import VatAnnexureApiError, VatAnnexureClient
 
 
-class VATAnnexureSettings(Document):
+class VATAnnexureConnection(Document):
 	def validate(self):
 		if self.api_url:
 			self.api_url = self.api_url.strip().rstrip("/")
@@ -42,6 +42,6 @@ def test_connection():
 
 def _set_status(message):
 	frappe.db.set_single_value(
-		"VAT Annexure Settings", "connection_status", f"{now_datetime():%Y-%m-%d %H:%M} — {message}"
+		"VAT Annexure Connection", "connection_status", f"{now_datetime():%Y-%m-%d %H:%M} — {message}"
 	)
 	frappe.db.commit()  # keep the result even when the request then fails

@@ -4,7 +4,10 @@ app_publisher = "Jali Group"
 app_description = "accounting firm"
 app_email = "desire.mukunzi@jaligroup.rw"
 app_license = "mit"
-app_include_js = ["/assets/jalipartners/js/company_restriction.js"]
+app_include_js = [
+	"/assets/jalipartners/js/company_restriction.js",
+	"/assets/jalipartners/js/vat_annexure_search.js",
+]
 override_whitelisted_methods = {
 	"erpnext.setup.utils.get_exchange_rate": "jalipartners.currency.get_exchange_rate"
 }
@@ -12,8 +15,8 @@ doc_events = {
 	"*": {
 		"validate": "jalipartners.utils.set_user_company",
 		"before_insert": "jalipartners.utils.set_user_company",
-        "on_trash": "jalipartners.utils.block_super_staff_delete",
-	    "before_cancel": "jalipartners.utils.block_super_staff_cancel",
+		"on_trash": "jalipartners.utils.block_super_staff_delete",
+		"before_cancel": "jalipartners.utils.block_super_staff_cancel",
 	},
 	"Sales Invoice": {"before_submit": "jalipartners.utils.prevent_submit_for_basic"},
 	"Purchase Invoice": {"before_submit": "jalipartners.utils.prevent_submit_for_basic"},
@@ -45,16 +48,15 @@ before_migrate = "jalipartners.branding.apply_branding"
 dashboard_chart_source = "jalipartners.jalipartners.api.dashboard"
 after_migrate = [
 	"jalipartners.setup.user_customization.setup_user_role_profile_restrictions",
-    "jalipartners.branding.rename_pos_workspace",
-    "jalipartners.setup.workspace_links.add_workspace_links",
+	"jalipartners.branding.rename_pos_workspace",
+	"jalipartners.setup.workspace_links.add_workspace_links",
 ]
 doctype_js = {
 	"Bank Reconciliation Tool": "public/js/cash_coding.js",
-    "Sales Invoice": "public/js/sales_invoice.js",
-
+	"Sales Invoice": "public/js/sales_invoice.js",
 }
 doctype_list_js = {
-    "Item": "public/js/item_list.js",
+	"Item": "public/js/item_list.js",
 }
 
 # RRA VAT Annexure (VAT Annexure app): follow fetches whose form nobody has open, and at 01:00

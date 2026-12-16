@@ -52,7 +52,7 @@ importable path is `jalipartners.<module>`
 | `dashboard_company.py` | `set_dashboard_company`, the Home company selector's setter ([docs](docs/dashboard.md)) |
 | `bank_feed_api.py` | Current bank feed: `BANK_FEEDS` registry, dispatch, realtime notify ([docs](docs/bank-feeds.md)) |
 | `bank_credentials_api.py` | Serves bank portal and mailbox logins to the scraper services: `ping`, `get_credentials`, `get_fingerprints` ([docs](docs/bank-credentials.md)) |
-| `vat_annexure_api.py` | Client for the VAT Annexure Automation app's API, used by the VAT Annexure Settings / VAT Annexure Company / RRA VAT Annexure doctypes ([docs](docs/vat-annexure-api.md)) |
+| `vat_annexure_api.py` | Client for the VAT Annexure Automation app's API, used by the VAT Annexure Connection / VAT Annexure Company / RRA VAT Annexure doctypes ([docs](docs/vat-annexure-api.md)) |
 | `cash_coding.py` | Bulk coding of bank statement lines: `get_uncoded_transactions`, `bulk_cash_code` ([docs](docs/bank-reconciliation.md)) |
 | `bank_reconciliation_transfer.py` | Creates or finds the Internal Transfer Payment Entry and allocates it to the bank transaction ([docs](docs/bank-reconciliation.md)) |
 | `setup/user_customization.py` | Property Setters making Role Profile mandatory + filtered |

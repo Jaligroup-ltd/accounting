@@ -1,5 +1,9 @@
 frappe.listview_settings["RRA VAT Annexure"] = {
 	add_fields: ["status", "fetch_status", "issue_count"],
+	onload(listview) {
+		listview.page_title = __("VAT Annexure List");
+		listview.set_title();
+	},
 	get_indicator(doc) {
 		if (["Queued", "Running"].includes(doc.fetch_status))
 			return [__("Fetching"), "blue", "fetch_status,in,Queued,Running"];

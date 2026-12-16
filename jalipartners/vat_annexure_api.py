@@ -2,7 +2,7 @@
 
 The app downloads a company's Sales and Purchase reports from myRRA (EBM) and fills RRA's
 official VAT annexure workbook. ERPNext talks to it through its REST API (/api/v1) with a
-token created by an admin of that app; the URL and token live in VAT Annexure Settings.
+token created by an admin of that app; the URL and token live in VAT Annexure Connection.
 
 See docs/vat-annexure-api.md.
 """
@@ -30,14 +30,14 @@ class VatAnnexureClient:
 
 	@classmethod
 	def from_settings(cls):
-		settings = frappe.get_cached_doc("VAT Annexure Settings")
+		settings = frappe.get_cached_doc("VAT Annexure Connection")
 		if not settings.enabled:
-			frappe.throw(_("The VAT Annexure integration is disabled in VAT Annexure Settings."))
+			frappe.throw(_("The VAT Annexure integration is disabled in VAT Annexure Connection."))
 		if not settings.api_url:
-			frappe.throw(_("Set the API URL in VAT Annexure Settings."))
+			frappe.throw(_("Set the API URL in VAT Annexure Connection."))
 		token = settings.get_password("api_token", raise_exception=False)
 		if not token:
-			frappe.throw(_("Set the API token in VAT Annexure Settings."))
+			frappe.throw(_("Set the API token in VAT Annexure Connection."))
 		return cls(settings.api_url, token)
 
 	# -- Connection ------------------------------------------------------------------------
@@ -147,7 +147,7 @@ def error_message(response):
 
 	status = response.status_code
 	if status == 401:
-		return _("The VAT Annexure app rejected the API token. Check it in VAT Annexure Settings.")
+		return _("The VAT Annexure app rejected the API token. Check it in VAT Annexure Connection.")
 	if status == 403:
 		return _("The API token's user is not allowed to do this in the VAT Annexure app.")
 	if status == 404:

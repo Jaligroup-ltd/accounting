@@ -55,7 +55,7 @@ def company_payload(doc):
 
 
 def integration_enabled():
-	return bool(frappe.db.get_single_value("VAT Annexure Settings", "enabled"))
+	return bool(frappe.db.get_single_value("VAT Annexure Connection", "enabled"))
 
 
 @frappe.whitelist()

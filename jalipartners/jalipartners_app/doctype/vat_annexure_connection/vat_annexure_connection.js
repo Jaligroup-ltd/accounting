@@ -1,4 +1,4 @@
-frappe.ui.form.on("VAT Annexure Settings", {
+frappe.ui.form.on("VAT Annexure Connection", {
 	refresh(frm) {
 		frm.add_custom_button(__("Test Connection"), () => {
 			if (frm.is_dirty()) {
@@ -6,7 +6,7 @@ frappe.ui.form.on("VAT Annexure Settings", {
 				return;
 			}
 			frappe.call({
-				method: "jalipartners.jalipartners_app.doctype.vat_annexure_settings.vat_annexure_settings.test_connection",
+				method: "jalipartners.jalipartners_app.doctype.vat_annexure_connection.vat_annexure_connection.test_connection",
 				freeze: true,
 				freeze_message: __("Connecting to the VAT Annexure app..."),
 				callback(r) {

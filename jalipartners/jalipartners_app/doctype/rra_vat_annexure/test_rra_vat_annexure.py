@@ -20,6 +20,7 @@ MODULE = "jalipartners.jalipartners_app.doctype.rra_vat_annexure.rra_vat_annexur
 def annexure(**values):
 	return frappe.get_doc({"doctype": "RRA VAT Annexure", "company": "Kigali Traders", **values})
 
+
 GENERATED = {
 	"id": 12,
 	"status": "generated",
@@ -197,8 +198,10 @@ class TestDailyAnnexure(FrappeTestCase):
 
 		with (
 			mock.patch(
-				f"{MODULE}.frappe.get_all", return_value=[("RRA-ANX-1", 5), ("RRA-ANX-2", 6), ("RRA-ANX-3", None)]
+				f"{MODULE}.frappe.get_all",
+				return_value=[("RRA-ANX-1", 5), ("RRA-ANX-2", 6), ("RRA-ANX-3", None)],
 			) as get_all,
+			mock.patch(f"{MODULE}.frappe.db.exists", return_value=None),
 			mock.patch(f"{MODULE}.frappe.delete_doc") as delete_doc,
 			mock.patch(f"{MODULE}.frappe.log_error"),
 		):
@@ -265,7 +268,9 @@ class TestExistingData(FrappeTestCase):
 		client.reuse_reports.assert_not_called()
 		client.fetch_annexure.assert_not_called()
 		self.assertIn("already fetched", doc.db_set.call_args.args[1])
-		doc._attach_workbook.assert_called_once_with("VatAnnexure.xlsm", client.download_annexure.return_value)
+		doc._attach_workbook.assert_called_once_with(
+			"VatAnnexure.xlsm", client.download_annexure.return_value
+		)
 
 	def test_a_covering_annexure_is_reused(self):
 		doc = self.new()
@@ -322,4 +327,3 @@ class TestExistingData(FrappeTestCase):
 
 		client.delete_annexure.assert_not_called()
 		delete_doc.assert_called_once()
-
