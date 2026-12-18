@@ -34,6 +34,9 @@
   "purchase_rows",
   "purchase_amount",
   "purchase_vat",
+  "vat_exempted",
+  "vat_exemption_factor",
+  "purchase_vat_before_factor",
   "section_issues",
   "issue_count",
   "issues",
@@ -190,6 +193,30 @@
    "read_only": 1
   },
   {
+   "default": "0",
+   "depends_on": "vat_exempted",
+   "fieldname": "vat_exempted",
+   "fieldtype": "Check",
+   "label": "Business VAT Exempted",
+   "read_only": 1
+  },
+  {
+   "depends_on": "vat_exempted",
+   "description": "(Taxable sales + their VAT) ÷ total sales (VAT exclusive). Purchase VAT and amounts above are multiplied by it.",
+   "fieldname": "vat_exemption_factor",
+   "fieldtype": "Float",
+   "label": "VAT Exemption Factor",
+   "precision": "9",
+   "read_only": 1
+  },
+  {
+   "depends_on": "vat_exempted",
+   "fieldname": "purchase_vat_before_factor",
+   "fieldtype": "Currency",
+   "label": "Purchase VAT Before the Factor",
+   "read_only": 1
+  },
+  {
    "depends_on": "eval:doc.issue_count > 0",
    "fieldname": "section_issues",
    "fieldtype": "Section Break",
@@ -300,7 +327,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-14 10:30:00.000000",
+ "modified": "2026-12-18 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Jalipartners App",
  "name": "RRA VAT Annexure",

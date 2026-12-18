@@ -64,6 +64,31 @@ class TestRRAVATAnnexure(FrappeTestCase):
 		self.assertEqual(values["purchase_vat"], 90.0)
 		self.assertEqual(values["issue_count"], 1)
 		self.assertEqual(values["issues"], "SALES row 5, Invoice date: Required.")
+		self.assertEqual(values["vat_exempted"], 0)
+		self.assertEqual(values["vat_exemption_factor"], 0)
+
+	def test_maps_the_vat_exemption_of_a_vat_exempted_company(self):
+		data = {
+			**GENERATED,
+			"vat_exemption": {
+				"factor": 0.0019708612119729127,
+				"taxable_sales_with_vat": 381818.5,
+				"total_sales": 193731805,
+				"purchase_vat_before": 1447624.7,
+				"purchase_amount_before": 8042359.36,
+				"purchase_vat": 2853.07,
+				"purchase_amount": 15850.37,
+			},
+		}
+		with mock.patch(
+			"jalipartners.jalipartners_app.doctype.rra_vat_annexure.rra_vat_annexure.to_system_datetime",
+			side_effect=lambda value: value,
+		):
+			values = remote_values(data)
+
+		self.assertEqual(values["vat_exempted"], 1)
+		self.assertAlmostEqual(values["vat_exemption_factor"], 0.0019708612, places=10)
+		self.assertEqual(values["purchase_vat_before_factor"], 1447624.7)
 		self.assertEqual(values["fetch_finished_at"], "2026-12-04T09:02:10.000000Z")
 
 	def test_maps_a_new_annexure_without_reports(self):

@@ -51,6 +51,7 @@ def company_payload(doc):
 		"tin": doc.tin,
 		"rra_password": doc.get_password("rra_password", raise_exception=False) or None,
 		"status": "active" if doc.enabled else "inactive",
+		"vat_exempted": bool(doc.vat_exempted),
 	}
 
 

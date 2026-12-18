@@ -23,7 +23,13 @@ class TestVATAnnexureCompany(FrappeTestCase):
 	def test_payload_has_the_password_and_status(self):
 		self.assertEqual(
 			company_payload(vat_company(enabled=0)),
-			{"name": "Kigali Traders", "tin": "101234567", "rra_password": "secret", "status": "inactive"},
+			{
+				"name": "Kigali Traders",
+				"tin": "101234567",
+				"rra_password": "secret",
+				"status": "inactive",
+				"vat_exempted": False,
+			},
 		)
 
 	def test_the_tin_must_be_nine_digits(self):

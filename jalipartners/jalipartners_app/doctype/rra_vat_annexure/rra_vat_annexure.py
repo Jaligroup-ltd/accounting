@@ -285,6 +285,7 @@ def remote_values(data):
 	purchases = summary.get("purchases") or {}
 	sales_totals = sales.get("totals") or {}
 	purchase_totals = purchases.get("totals") or {}
+	exemption = data.get("vat_exemption") or {}
 
 	return {
 		"remote_id": data["id"],
@@ -301,6 +302,9 @@ def remote_values(data):
 		"purchase_rows": purchases.get("rows") or 0,
 		"purchase_amount": purchase_totals.get("amount_excluding_vat") or 0,
 		"purchase_vat": purchase_totals.get("vat") or 0,
+		"vat_exempted": 1 if exemption else 0,
+		"vat_exemption_factor": exemption.get("factor") or 0,
+		"purchase_vat_before_factor": exemption.get("purchase_vat_before") or 0,
 		"issue_count": data.get("issue_count") or 0,
 		"issues": format_issues(data.get("issues") or []),
 		"generated_at": to_system_datetime(data.get("generated_at")),

@@ -10,6 +10,7 @@
   "company",
   "tin",
   "enabled",
+  "vat_exempted",
   "column_break_1",
   "rra_password",
   "section_sync",
@@ -46,6 +47,14 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Enabled"
+  },
+  {
+   "default": "0",
+   "description": "Tick for a business whose sales are mostly VAT exempted, such as a pharmacy. Its annexures then claim only the share of purchase VAT that matches its taxable sales: each purchase's VAT is multiplied by (taxable sales + their VAT) ÷ total sales (VAT exclusive) of the period.",
+   "fieldname": "vat_exempted",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Business VAT Exempted"
   },
   {
    "fieldname": "column_break_1",
@@ -89,7 +98,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-08 10:00:00.000000",
+ "modified": "2026-12-18 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Jalipartners App",
  "name": "VAT Annexure Company",

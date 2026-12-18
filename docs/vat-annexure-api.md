@@ -71,6 +71,7 @@ called VAT Annexure Settings until the patch `rename_vat_annexure_settings_to_co
 | `tin` | 9 digits. Defaults to the Company's Tax ID, and spaces are removed. |
 | `rra_password` | **Password**: encrypted in `__Auth` and sent only to the app. Required on create. |
 | `enabled` | Unticking it sets the company inactive in the app, which then refuses new annexures and fetches for it |
+| `vat_exempted` | **Business VAT Exempted**, off by default. Synced to the app, which then reduces the company's purchase VAT by the factor of its taxable sales (see *Business VAT exempted* below). |
 | `synced_tin`, `synced_on` | Read-only. The company is found in the app by `synced_tin`, so changing the TIN updates the same company. |
 
 Permissions:
@@ -149,6 +150,22 @@ only needed when nothing fits (`use_existing_data`, in `after_insert`):
 Annexures the daily job made don't block one made by hand for the same period: both then share
 the app's annexure, and the job's cleanup never deletes an app annexure that a hand-made one
 uses. The daily job itself never reuses data; it always fetches.
+
+## Business VAT exempted
+
+For a business whose sales are mostly VAT exempted, such as a pharmacy, that also sells some taxable
+goods. Tick **Business VAT Exempted** on its VAT Annexure Company. The VAT Annexure app then fills
+its annexures with:
+
+- `factor = (taxable sales + their VAT) / total sales (VAT exclusive)`, from the same period's
+  sales. Exempted and zero-rated sales and exports are not taxable sales; with no taxable sales the
+  factor is 0.
+- Each purchase: VAT × factor, and amount without VAT = that VAT / 18%, to 4 decimals. Sales are
+  unchanged.
+
+The annexure shows the factor (**VAT Exemption Factor**) and **Purchase VAT Before the Factor**
+under Totals; **Purchase VAT** is the reduced, claimable amount. Changing the setting affects the
+next generation only: **Fetch Again from RRA** rebuilds an existing annexure.
 
 ## Daily annexure
 
