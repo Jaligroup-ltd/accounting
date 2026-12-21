@@ -12,6 +12,8 @@
   "enabled",
   "vat_exempted",
   "column_break_1",
+  "rra_portal",
+  "ebm2_username",
   "rra_password",
   "section_sync",
   "synced_tin",
@@ -31,7 +33,7 @@
    "unique": 1
   },
   {
-   "description": "9-digit TIN used to log in to myRRA. Defaults to the company's Tax ID.",
+   "description": "9-digit TIN used to log in to myRRA or EBM2. Defaults to the company's Tax ID.",
    "fieldname": "tin",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -61,10 +63,28 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Stored encrypted and sent only to the VAT Annexure app. Leave unchanged to keep the current one.",
+   "default": "myRRA",
+   "description": "Where the Sales and Purchase reports are downloaded from. myRRA logs in with the TIN and password; the EBM2 portal (ebm2-portal.rra.gov.rw) also needs the EBM2 user name.",
+   "fieldname": "rra_portal",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Download Reports From",
+   "options": "myRRA\nEBM2"
+  },
+  {
+   "depends_on": "eval:doc.rra_portal=='EBM2'",
+   "description": "The user name typed with the TIN on the EBM2 login page.",
+   "fieldname": "ebm2_username",
+   "fieldtype": "Data",
+   "label": "EBM2 User Name",
+   "length": 100,
+   "mandatory_depends_on": "eval:doc.rra_portal=='EBM2'"
+  },
+  {
+   "description": "Password of the portal chosen above (myRRA or EBM2). Stored encrypted and sent only to the VAT Annexure app. Leave unchanged to keep the current one.",
    "fieldname": "rra_password",
    "fieldtype": "Password",
-   "label": "myRRA Password",
+   "label": "RRA Password",
    "length": 255
   },
   {
@@ -98,7 +118,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-18 10:00:00.000000",
+ "modified": "2026-12-21 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Jalipartners App",
  "name": "VAT Annexure Company",

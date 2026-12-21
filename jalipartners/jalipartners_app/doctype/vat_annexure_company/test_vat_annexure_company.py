@@ -29,8 +29,28 @@ class TestVATAnnexureCompany(FrappeTestCase):
 				"rra_password": "secret",
 				"status": "inactive",
 				"vat_exempted": False,
+				"rra_portal": "myrra",
+				"ebm2_username": None,
 			},
 		)
+
+	def test_payload_of_an_ebm2_company_has_its_user_name(self):
+		payload = company_payload(vat_company(rra_portal="EBM2", ebm2_username="garage01"))
+
+		self.assertEqual(payload["rra_portal"], "ebm2")
+		self.assertEqual(payload["ebm2_username"], "garage01")
+
+	def test_a_myrra_company_does_not_send_an_ebm2_user_name(self):
+		payload = company_payload(vat_company(rra_portal="myRRA", ebm2_username="garage01"))
+
+		self.assertEqual(payload["rra_portal"], "myrra")
+		self.assertIsNone(payload["ebm2_username"])
+
+	def test_an_ebm2_company_needs_a_user_name(self):
+		doc = vat_company(rra_portal="EBM2", ebm2_username="  ")
+
+		with self.assertRaises(frappe.ValidationError):
+			doc.validate()
 
 	def test_the_tin_must_be_nine_digits(self):
 		doc = vat_company(tin="1234")

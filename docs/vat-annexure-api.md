@@ -17,7 +17,7 @@ finished workbook.
 ```
 VAT Annexure Connection (API URL + token)
         │
-VAT Annexure Company ── on save ──► POST/PATCH /api/v1/companies/{tin}   (TIN + myRRA password)
+VAT Annexure Company ── on save ──► POST/PATCH /api/v1/companies/{tin}   (portal, TIN, EBM2 user name, password)
         │
 RRA VAT Annexure ── on insert ────► POST /api/v1/annexures               (company + period)
         │          "Fetch from RRA" ► POST /api/v1/annexures/{id}/fetch   (app's queue, 1–2 min)
@@ -34,7 +34,7 @@ The app's API is documented in its repo: `docs/api.md`.
 |---|---|
 | `vat_annexure_api.py` | `VatAnnexureClient`: HTTP client for `/api/v1`. Every failure becomes a readable `VatAnnexureApiError`. |
 | `jalipartners_app/doctype/vat_annexure_connection/` | Single doctype with the URL, the token (Password field) and the **Test Connection** button |
-| `jalipartners_app/doctype/vat_annexure_company/` | One record per Company: the TIN and the myRRA password, synced to the app on save |
+| `jalipartners_app/doctype/vat_annexure_company/` | One record per Company: the portal (myRRA or EBM2), the TIN, the EBM2 user name and the password, synced to the app on save |
 | `jalipartners_app/doctype/rra_vat_annexure/` | One record per company and period: buttons, polling, totals, issues and the attached `.xlsm` |
 | `hooks.py` → `scheduler_events` | `refresh_in_progress` every 2 minutes, for fetches whose form is closed; `create_daily_annexures` at 01:00 |
 | `setup/workspace_links.py` | `after_migrate`: adds the three doctypes to **Accounting → Tax Masters** and a **VAT Annexure List** shortcut, and replaces the Stock card on **Home** with **VAT & Tax**. ERPNext resets its workspaces on migrate, so they are re-added every time. Menu labels: RRA VAT Annexure → *VAT Annexure List*, VAT Annexure Company → *VAT Annexure Settings*, VAT Annexure Connection keeps its name. |
@@ -76,7 +76,7 @@ called VAT Annexure Settings until the patch `rename_vat_annexure_settings_to_co
 
 Permissions:
 - **Super Admin** and **Company Admin**: full access. A Company Admin sees only their own company, through the usual Company User Permissions.
-- **Super Staff**: read and write, so they can open a company and change its TIN, myRRA password or Enabled. They cannot create or delete one.
+- **Super Staff**: read and write, so they can open a company and change its TIN, portal, EBM2 user name, password or Enabled. They cannot create or delete one.
 - Nobody else can open it, not even to read it.
 
 The doctype is in `SUPER_STAFF_BLOCKED_DOCTYPES`, so the Super Staff sync never copies other roles' permissions onto it; Super Staff's row lives in the doctype JSON instead. The patch `vat_annexure_company_admins_only` removed the Custom DocPerms that an earlier sync had copied.
@@ -113,7 +113,7 @@ workspace links), `bench build --app jalipartners` and `bench restart`.
    - Tick **Enabled**.
    - Enter the API URL and paste the token.
    - Save, then click **Test Connection**. It should say *Connected as IAS integration (accountant)*. If the token's user is a Viewer, the test fails.
-3. For each company, create a **VAT Annexure Company** with its TIN and myRRA password.
+3. For each company, create a **VAT Annexure Company** with its TIN and password. Under **Download Reports From** choose **myRRA** (the default) or **EBM2**; EBM2 also needs the **EBM2 User Name** from the EBM2 login page.
    Saving it adds the company to the app.
 
 ## Usage
@@ -181,7 +181,7 @@ yesterday** (Monthly, `auto_created` ticked) and starts the fetch from RRA.
 - Annexures created by hand are never deleted. If one already exists for exactly the job's period,
   the job skips that company.
 - It stops at yesterday because today's sales are not finished at 01:00.
-- A company whose myRRA password is wrong gets one failed login attempt per day until it is fixed.
+- A company whose RRA password (or EBM2 user name) is wrong gets one failed login attempt per day until it is fixed.
 
 Example for a company: on 8 December, the job makes 1–7 December. Once that succeeds, it deletes
 1–6 December. On 1 January it makes 1–31 December and deletes 1–30 December. 1–31 December then

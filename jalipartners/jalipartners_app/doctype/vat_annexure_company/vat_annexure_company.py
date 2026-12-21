@@ -1,7 +1,7 @@
-"""Controller for VAT Annexure Company: a company's myRRA login (one document per Company).
+"""Controller for VAT Annexure Company: a company's RRA login (one document per Company).
 
-Saving it creates or updates the company in the VAT Annexure app, which needs the TIN and the
-myRRA password to download the company's reports. The password uses the Password fieldtype, so
+Saving it creates or updates the company in the VAT Annexure app, which needs the portal (myRRA
+or EBM2), the TIN, the EBM2 user name (EBM2 only) and the password to download the company's reports. The password uses the Password fieldtype, so
 it is encrypted in __Auth and only read back (get_password) to send it to the app.
 """
 
@@ -24,8 +24,12 @@ class VATAnnexureCompany(Document):
 		if not re.fullmatch(r"\d{9}", self.tin):
 			frappe.throw(_("The TIN must be 9 digits."))
 
+		self.ebm2_username = (self.ebm2_username or "").strip() or None
+		if self.rra_portal == "EBM2" and not self.ebm2_username:
+			frappe.throw(_("Enter the EBM2 user name to download reports from the EBM2 portal."))
+
 		if self.is_new() and not self.rra_password:
-			frappe.throw(_("Enter the company's myRRA password."))
+			frappe.throw(_("Enter the company's RRA password."))
 
 	def on_update(self):
 		if integration_enabled():
@@ -52,6 +56,8 @@ def company_payload(doc):
 		"rra_password": doc.get_password("rra_password", raise_exception=False) or None,
 		"status": "active" if doc.enabled else "inactive",
 		"vat_exempted": bool(doc.vat_exempted),
+		"rra_portal": "ebm2" if doc.rra_portal == "EBM2" else "myrra",
+		"ebm2_username": doc.ebm2_username if doc.rra_portal == "EBM2" else None,
 	}
 
 
