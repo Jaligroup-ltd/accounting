@@ -17,6 +17,8 @@ from jalipartners.vat_annexure_api import VatAnnexureClient
 
 class VATAnnexureCompany(Document):
 	def validate(self):
+		self.company_name = (self.company_name or "").strip() or self.company
+
 		if not self.tin:
 			self.tin = frappe.db.get_value("Company", self.company, "tax_id")
 
@@ -51,7 +53,7 @@ class VATAnnexureCompany(Document):
 
 def company_payload(doc):
 	return {
-		"name": doc.company,
+		"name": doc.company_name or doc.company,
 		"tin": doc.tin,
 		"rra_password": doc.get_password("rra_password", raise_exception=False) or None,
 		"status": "active" if doc.enabled else "inactive",
@@ -63,11 +65,3 @@ def company_payload(doc):
 
 def integration_enabled():
 	return bool(frappe.db.get_single_value("VAT Annexure Connection", "enabled"))
-
-
-@frappe.whitelist()
-def sync_now(name):
-	doc = frappe.get_doc("VAT Annexure Company", name)
-	doc.check_permission("write")
-	doc.sync()
-	return doc.synced_on

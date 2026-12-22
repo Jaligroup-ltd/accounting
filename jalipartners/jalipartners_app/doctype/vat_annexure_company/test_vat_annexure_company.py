@@ -52,6 +52,19 @@ class TestVATAnnexureCompany(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			doc.validate()
 
+	def test_the_app_gets_the_company_name_when_one_is_set(self):
+		doc = vat_company(company_name="  WESTERWELLE STARTUP HAUS Ltd ")
+		doc.validate()
+
+		self.assertEqual(doc.company_name, "WESTERWELLE STARTUP HAUS Ltd")
+		self.assertEqual(company_payload(doc)["name"], "WESTERWELLE STARTUP HAUS Ltd")
+
+	def test_a_blank_company_name_falls_back_to_the_company(self):
+		doc = vat_company(company_name=" ")
+		doc.validate()
+
+		self.assertEqual(company_payload(doc)["name"], "Kigali Traders")
+
 	def test_the_tin_must_be_nine_digits(self):
 		doc = vat_company(tin="1234")
 
