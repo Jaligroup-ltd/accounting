@@ -3,7 +3,10 @@ from unittest import mock
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from jalipartners.jalipartners_app.doctype.vat_annexure_company.vat_annexure_company import company_payload
+from jalipartners.jalipartners_app.doctype.vat_annexure_company.vat_annexure_company import (
+	company_payload,
+	validate_unique_company_tin,
+)
 
 
 def vat_company(**values):
@@ -17,6 +20,18 @@ def vat_company(**values):
 			**values,
 		}
 	)
+
+
+def settings_lookup(by_company=None, by_tin=None):
+	"""Make the duplicate checks find another VAT Annexure Settings document."""
+	get_value = frappe.db.get_value
+
+	def fake(doctype, filters=None, *args, **kwargs):
+		if doctype == "VAT Annexure Company" and isinstance(filters, dict):
+			return by_company if "company" in filters else by_tin
+		return get_value(doctype, filters, *args, **kwargs)
+
+	return mock.patch.object(frappe.db, "get_value", side_effect=fake)
 
 
 class TestVATAnnexureCompany(FrappeTestCase):
@@ -52,18 +67,30 @@ class TestVATAnnexureCompany(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			doc.validate()
 
-	def test_the_app_gets_the_company_name_when_one_is_set(self):
-		doc = vat_company(company_name="  WESTERWELLE STARTUP HAUS Ltd ")
-		doc.validate()
+	def test_the_app_gets_the_name_of_the_selected_company(self):
+		company = frappe.get_all("Company", pluck="name", limit=1)[0]
+		expected = frappe.db.get_value("Company", company, "company_name")
 
-		self.assertEqual(doc.company_name, "WESTERWELLE STARTUP HAUS Ltd")
-		self.assertEqual(company_payload(doc)["name"], "WESTERWELLE STARTUP HAUS Ltd")
+		self.assertEqual(company_payload(vat_company(company=company))["name"], expected)
 
-	def test_a_blank_company_name_falls_back_to_the_company(self):
-		doc = vat_company(company_name=" ")
-		doc.validate()
+	def test_a_tin_used_by_another_company_is_refused(self):
+		with settings_lookup(by_tin="Other Company"):
+			with self.assertRaisesRegex(frappe.ValidationError, "already used by"):
+				vat_company().validate()
 
-		self.assertEqual(company_payload(doc)["name"], "Kigali Traders")
+	def test_a_company_with_settings_cannot_get_a_second_one(self):
+		with settings_lookup(by_company="other-settings"):
+			with self.assertRaisesRegex(frappe.ValidationError, "already has VAT Annexure Settings"):
+				vat_company().validate()
+
+	def test_two_companies_cannot_have_the_same_tax_id(self):
+		existing = frappe.get_all("Company", pluck="name", limit=1)[0]
+		frappe.db.set_value("Company", existing, "tax_id", "101 999 888")
+		company = frappe.get_doc({"doctype": "Company", "company_name": "TIN Twin", "tax_id": "101999888"})
+		company.set("__islocal", True)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "already used by company"):
+			validate_unique_company_tin(company)
 
 	def test_the_tin_must_be_nine_digits(self):
 		doc = vat_company(tin="1234")

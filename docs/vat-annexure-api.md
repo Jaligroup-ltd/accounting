@@ -34,7 +34,7 @@ The app's API is documented in its repo: `docs/api.md`.
 |---|---|
 | `vat_annexure_api.py` | `VatAnnexureClient`: HTTP client for `/api/v1`. Every failure becomes a readable `VatAnnexureApiError`. |
 | `jalipartners_app/doctype/vat_annexure_connection/` | Single doctype with the URL, the token (Password field) and the **Test Connection** button |
-| `jalipartners_app/doctype/vat_annexure_company/` | One record per Company: its name in the app (**Company Name**, editable, defaults to the ERPNext company name), the portal (myRRA or EBM2), the TIN, the EBM2 user name and the password, synced to the app on save |
+| `jalipartners_app/doctype/vat_annexure_company/` | One record per Company: the **Company** (picked from the accounting software's companies, changeable later; its name is the name in the app), the TIN (unique: one company per TIN), the portal (myRRA or EBM2), the TIN, the EBM2 user name and the password, synced to the app on save |
 | `jalipartners_app/doctype/rra_vat_annexure/` | One record per company and period: buttons, polling, totals, issues and the attached `.xlsm` |
 | `hooks.py` → `scheduler_events` | `refresh_in_progress` every 2 minutes, for fetches whose form is closed; `create_daily_annexures` at 01:00 |
 | `setup/workspace_links.py` | `after_migrate`: adds the three doctypes to **Accounting → Tax Masters** and a **VAT Annexure List** shortcut, and replaces the Stock card on **Home** with **VAT & Tax**. ERPNext resets its workspaces on migrate, so they are re-added every time. Menu labels: RRA VAT Annexure → *VAT Annexure List*, VAT Annexure Company → *VAT Annexure Settings*, VAT Annexure Connection keeps its name. |
@@ -76,7 +76,7 @@ called VAT Annexure Settings until the patch `rename_vat_annexure_settings_to_co
 
 Permissions:
 - **Super Admin** and **Company Admin**: full access. A Company Admin sees only their own company, through the usual Company User Permissions.
-- **Super Staff**: read and write, so they can open a company and change its company name, TIN, portal, EBM2 user name, password or Enabled. They cannot create or delete one.
+- **Super Staff**: read and write, so they can open a company and change its company, TIN, portal, EBM2 user name, password or Enabled. They cannot create or delete one.
 - Nobody else can open it, not even to read it.
 
 The doctype is in `SUPER_STAFF_BLOCKED_DOCTYPES`, so the Super Staff sync never copies other roles' permissions onto it; Super Staff's row lives in the doctype JSON instead. The patch `vat_annexure_company_admins_only` removed the Custom DocPerms that an earlier sync had copied.

@@ -1,14 +1,13 @@
 {
  "actions": [],
  "allow_rename": 0,
- "autoname": "field:company",
+ "autoname": "hash",
  "creation": "2026-12-04 10:00:00.000000",
  "description": "A company's myRRA login, used by the VAT Annexure app to download its Sales and Purchase reports.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
   "company",
-  "company_name",
   "tin",
   "enabled",
   "vat_exempted",
@@ -31,21 +30,11 @@
    "label": "Company",
    "options": "Company",
    "reqd": 1,
-   "unique": 1
+   "unique": 1,
+   "description": "Pick one of the companies in the accounting software. Its name is the name shown in the VAT Annexure app."
   },
   {
-   "description": "The company's name in the VAT Annexure app, for example its legal name as registered with RRA. Defaults to the ERPNext company name.",
-   "fetch_from": "company.company_name",
-   "fetch_if_empty": 1,
-   "fieldname": "company_name",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Company Name",
-   "length": 255,
-   "reqd": 1
-  },
-  {
-   "description": "9-digit TIN used to log in to myRRA or EBM2. Defaults to the company's Tax ID.",
+   "description": "Filled from the company's Tax ID. Each TIN can be used by one company only.",
    "fieldname": "tin",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -134,7 +123,7 @@
  "modified_by": "Administrator",
  "module": "Jalipartners App",
  "name": "VAT Annexure Company",
- "naming_rule": "By fieldname",
+ "naming_rule": "Random",
  "owner": "Administrator",
  "permissions": [
   {
@@ -163,5 +152,8 @@
  "sort_field": "company",
  "sort_order": "ASC",
  "states": [],
- "track_changes": 1
+ "track_changes": 1,
+ "title_field": "company",
+ "show_title_field_in_link": 1,
+ "search_fields": "company,tin"
 }

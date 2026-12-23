@@ -18,6 +18,9 @@ doc_events = {
 		"on_trash": "jalipartners.utils.block_super_staff_delete",
 		"before_cancel": "jalipartners.utils.block_super_staff_cancel",
 	},
+	"Company": {
+		"validate": "jalipartners.jalipartners_app.doctype.vat_annexure_company.vat_annexure_company.validate_unique_company_tin"
+	},
 	"Sales Invoice": {"before_submit": "jalipartners.utils.prevent_submit_for_basic"},
 	"Purchase Invoice": {"before_submit": "jalipartners.utils.prevent_submit_for_basic"},
 	"Payment Entry": {"before_submit": "jalipartners.utils.prevent_submit_for_basic"},

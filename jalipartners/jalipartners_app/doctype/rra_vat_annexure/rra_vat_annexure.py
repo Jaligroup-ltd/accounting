@@ -60,7 +60,7 @@ class RRAVATAnnexure(Document):
 			self.set_period_dates()
 
 		vat_company = frappe.db.get_value(
-			"VAT Annexure Company", self.company, ["tin", "enabled"], as_dict=True
+			"VAT Annexure Company", {"company": self.company}, ["tin", "enabled"], as_dict=True
 		)
 		if not vat_company:
 			frappe.throw(
@@ -357,7 +357,7 @@ def create_daily_annexures():
 		return
 
 	day = getdate(add_days(today(), -1))
-	for company in frappe.get_all("VAT Annexure Company", filters={"enabled": 1}, pluck="name"):
+	for company in frappe.get_all("VAT Annexure Company", filters={"enabled": 1}, pluck="company"):
 		try:
 			create_daily_annexure(company, day)
 			frappe.db.commit()
