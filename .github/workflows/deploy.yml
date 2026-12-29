@@ -10,7 +10,10 @@ name: Deploy
 # Actions), prefixed with the target: STAGING_ or PRODUCTION_. Each setting is read from the
 # Variables tab first, then from a secret of the same name.
 #   variables: <PREFIX>_DEPLOY_HOST, <PREFIX>_DEPLOY_USER, <PREFIX>_BENCH_PATH, <PREFIX>_SITE_NAME
-#              optional: <PREFIX>_DEPLOY_PORT (default 22),
+#              (SITE_NAME is the bench site folder, as in `bench --site <name>`)
+#              optional: <PREFIX>_SITE_URL (health check address when it differs from
+#                        https://<SITE_NAME>, e.g. https://accounting.jalikoi.rw),
+#                        <PREFIX>_DEPLOY_PORT (default 22),
 #                        <PREFIX>_RESTART_COMMAND (default "bench restart"),
 #                        <PREFIX>_DEPLOY_KNOWN_HOSTS (the server's ssh-keyscan line; scanned if empty)
 #   secret:    <PREFIX>_DEPLOY_SSH_KEY (private key of the deploy user; never a plain variable)
@@ -84,6 +87,7 @@ jobs:
       DEPLOY_KNOWN_HOSTS: ${{ (vars[format('{0}_DEPLOY_KNOWN_HOSTS', needs.plan.outputs.prefix)] || secrets[format('{0}_DEPLOY_KNOWN_HOSTS', needs.plan.outputs.prefix)]) }}
       BENCH_PATH: ${{ (vars[format('{0}_BENCH_PATH', needs.plan.outputs.prefix)] || secrets[format('{0}_BENCH_PATH', needs.plan.outputs.prefix)]) }}
       SITE_NAME: ${{ (vars[format('{0}_SITE_NAME', needs.plan.outputs.prefix)] || secrets[format('{0}_SITE_NAME', needs.plan.outputs.prefix)]) }}
+      SITE_URL: ${{ (vars[format('{0}_SITE_URL', needs.plan.outputs.prefix)] || secrets[format('{0}_SITE_URL', needs.plan.outputs.prefix)]) }}
       RESTART_COMMAND: ${{ (vars[format('{0}_RESTART_COMMAND', needs.plan.outputs.prefix)] || secrets[format('{0}_RESTART_COMMAND', needs.plan.outputs.prefix)]) || 'bench restart' }}
 
     steps:
@@ -136,11 +140,13 @@ jobs:
 
       - name: Health check
         run: |
+          url="${SITE_URL:-https://$SITE_NAME}"
+          url="${url%/}/api/method/ping"
           for attempt in 1 2 3 4 5 6; do
-            status=$(curl -s -o /dev/null -w "%{http_code}" "https://$SITE_NAME/api/method/ping" || true)
+            status=$(curl -s -o /dev/null -w "%{http_code}" "$url" || true)
             echo "Attempt $attempt: HTTP $status"
             [ "$status" = "200" ] && exit 0
             sleep 10
           done
-          echo "::error::https://$SITE_NAME/api/method/ping did not answer 200 after the deploy."
+          echo "::error::$url did not answer 200 after the deploy."
           exit 1

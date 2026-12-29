@@ -237,13 +237,14 @@ so the non-sensitive ones may also be stored as secrets (they are then masked in
 | `STAGING_DEPLOY_HOST` | `68.183.211.76` | |
 | `STAGING_DEPLOY_USER` | `frappe` | a user that can run `bench` |
 | `STAGING_BENCH_PATH` | `/home/frappe/frappe-bench` | absolute path |
-| `STAGING_SITE_NAME` | `accountingstaging.jalikoi.rw` | also used for the health check |
+| `STAGING_SITE_NAME` | `accountingstaging.jalikoi.rw` | the bench **site folder** (`bench --site <name>`) |
 | `PRODUCTION_DEPLOY_HOST` | production server IP | |
 | `PRODUCTION_DEPLOY_USER` | `frappe` | |
 | `PRODUCTION_BENCH_PATH` | `/var/www/frappe-bench` | |
-| `PRODUCTION_SITE_NAME` | `accounting.jalikoi.rw` | |
+| `PRODUCTION_SITE_NAME` | `ias.jalikoi.rw` | site folder, not the public domain |
+| `PRODUCTION_SITE_URL` | `https://accounting.jalikoi.rw` | health-check address, needed when it differs from `https://<SITE_NAME>` |
 
-Optional, per prefix: `<PREFIX>_DEPLOY_PORT` (default `22`), `<PREFIX>_RESTART_COMMAND`
+Optional, per prefix: `<PREFIX>_SITE_URL` (default `https://<SITE_NAME>`), `<PREFIX>_DEPLOY_PORT` (default `22`), `<PREFIX>_RESTART_COMMAND`
 (default `bench restart`, e.g. `sudo supervisorctl restart all`) and
 `<PREFIX>_DEPLOY_KNOWN_HOSTS` (output of `ssh-keyscan -H <host>`; scanned at deploy time if
 empty).
