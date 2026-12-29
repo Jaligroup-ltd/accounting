@@ -71,8 +71,7 @@ $(document).ready(function () {
 		if (document.getElementById("company-field-css")) return;
 		const style = document.createElement("style");
 		style.id = "company-field-css";
-		style.innerHTML =
-			`body.${BODY_CLASS} [data-fieldname="company"] { display: none !important; }`;
+		style.innerHTML = `body.${BODY_CLASS} [data-fieldname="company"] { display: none !important; }`;
 		document.head.appendChild(style);
 	}
 

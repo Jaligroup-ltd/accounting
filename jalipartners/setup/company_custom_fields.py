@@ -11,27 +11,26 @@
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
-
 COMPANY_CUSTOM_FIELDS = {
-    "Company": [
-        {
-            "fieldname": "company_registration_no",
-            "label": "Company Registration No",
-            "fieldtype": "Data",
-            "insert_after": "tax_id",
-            "description": "RDB registration number, printed in the invoice footer.",
-        },
-        {
-            "fieldname": "company_registered_office",
-            "label": "Registered Office",
-            "fieldtype": "Small Text",
-            "insert_after": "company_registration_no",
-            "description": "Registered office address, printed in the invoice footer.",
-        },
-    ]
+	"Company": [
+		{
+			"fieldname": "company_registration_no",
+			"label": "Company Registration No",
+			"fieldtype": "Data",
+			"insert_after": "tax_id",
+			"description": "RDB registration number, printed in the invoice footer.",
+		},
+		{
+			"fieldname": "company_registered_office",
+			"label": "Registered Office",
+			"fieldtype": "Small Text",
+			"insert_after": "company_registration_no",
+			"description": "Registered office address, printed in the invoice footer.",
+		},
+	]
 }
 
 
 def execute():
-    create_custom_fields(COMPANY_CUSTOM_FIELDS, update=True)
-    frappe.db.commit()
+	create_custom_fields(COMPANY_CUSTOM_FIELDS, update=True)
+	frappe.db.commit()

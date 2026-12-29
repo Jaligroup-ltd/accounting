@@ -11,6 +11,11 @@ app_include_js = [
 override_whitelisted_methods = {
 	"erpnext.setup.utils.get_exchange_rate": "jalipartners.currency.get_exchange_rate"
 }
+# Tests run with `bench run-tests --app jalipartners`, which only runs this app's before_tests.
+# ERPNext's sets up an empty test site (company, warehouse types, fiscal year), which the
+# test records of doctypes linked to Company need.
+before_tests = "erpnext.setup.utils.before_tests"
+
 doc_events = {
 	"*": {
 		"validate": "jalipartners.utils.set_user_company",
