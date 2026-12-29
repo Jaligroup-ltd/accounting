@@ -227,6 +227,8 @@ Deploys to one environment never overlap; a second one waits for the first.
 
 Settings → Secrets and variables → **Actions**. Everything is repository-level, prefixed with
 the target: `STAGING_` for `develop`, `PRODUCTION_` for `main`.
+Each setting is read from the **Variables** tab first, then from a **secret** of the same name,
+so the non-sensitive ones may also be stored as secrets (they are then masked in logs).
 
 **Variables** tab → *New repository variable*:
 

@@ -6,8 +6,9 @@ name: Deploy
 # deploy), and deploys the exact commit CI tested. It can also be started by hand from the
 # Actions tab ("Run workflow") to redeploy the head of develop or main.
 #
-# Settings are repository Actions variables and secrets (Settings -> Secrets and variables ->
-# Actions), prefixed with the target: STAGING_ or PRODUCTION_.
+# Settings are repository Actions variables or secrets (Settings -> Secrets and variables ->
+# Actions), prefixed with the target: STAGING_ or PRODUCTION_. Each setting is read from the
+# Variables tab first, then from a secret of the same name.
 #   variables: <PREFIX>_DEPLOY_HOST, <PREFIX>_DEPLOY_USER, <PREFIX>_BENCH_PATH, <PREFIX>_SITE_NAME
 #              optional: <PREFIX>_DEPLOY_PORT (default 22),
 #                        <PREFIX>_RESTART_COMMAND (default "bench restart"),
@@ -77,13 +78,13 @@ jobs:
       cancel-in-progress: false
     env:
       BRANCH: ${{ needs.plan.outputs.branch }}
-      DEPLOY_HOST: ${{ vars[format('{0}_DEPLOY_HOST', needs.plan.outputs.prefix)] }}
-      DEPLOY_USER: ${{ vars[format('{0}_DEPLOY_USER', needs.plan.outputs.prefix)] }}
-      DEPLOY_PORT: ${{ vars[format('{0}_DEPLOY_PORT', needs.plan.outputs.prefix)] || '22' }}
-      DEPLOY_KNOWN_HOSTS: ${{ vars[format('{0}_DEPLOY_KNOWN_HOSTS', needs.plan.outputs.prefix)] }}
-      BENCH_PATH: ${{ vars[format('{0}_BENCH_PATH', needs.plan.outputs.prefix)] }}
-      SITE_NAME: ${{ vars[format('{0}_SITE_NAME', needs.plan.outputs.prefix)] }}
-      RESTART_COMMAND: ${{ vars[format('{0}_RESTART_COMMAND', needs.plan.outputs.prefix)] || 'bench restart' }}
+      DEPLOY_HOST: ${{ (vars[format('{0}_DEPLOY_HOST', needs.plan.outputs.prefix)] || secrets[format('{0}_DEPLOY_HOST', needs.plan.outputs.prefix)]) }}
+      DEPLOY_USER: ${{ (vars[format('{0}_DEPLOY_USER', needs.plan.outputs.prefix)] || secrets[format('{0}_DEPLOY_USER', needs.plan.outputs.prefix)]) }}
+      DEPLOY_PORT: ${{ (vars[format('{0}_DEPLOY_PORT', needs.plan.outputs.prefix)] || secrets[format('{0}_DEPLOY_PORT', needs.plan.outputs.prefix)]) || '22' }}
+      DEPLOY_KNOWN_HOSTS: ${{ (vars[format('{0}_DEPLOY_KNOWN_HOSTS', needs.plan.outputs.prefix)] || secrets[format('{0}_DEPLOY_KNOWN_HOSTS', needs.plan.outputs.prefix)]) }}
+      BENCH_PATH: ${{ (vars[format('{0}_BENCH_PATH', needs.plan.outputs.prefix)] || secrets[format('{0}_BENCH_PATH', needs.plan.outputs.prefix)]) }}
+      SITE_NAME: ${{ (vars[format('{0}_SITE_NAME', needs.plan.outputs.prefix)] || secrets[format('{0}_SITE_NAME', needs.plan.outputs.prefix)]) }}
+      RESTART_COMMAND: ${{ (vars[format('{0}_RESTART_COMMAND', needs.plan.outputs.prefix)] || secrets[format('{0}_RESTART_COMMAND', needs.plan.outputs.prefix)]) || 'bench restart' }}
 
     steps:
       - name: Check configuration
@@ -97,7 +98,7 @@ jobs:
           done
           [ "$HAS_KEY" = "true" ] || missing="$missing ${PREFIX}_DEPLOY_SSH_KEY(secret)"
           if [ -n "$missing" ]; then
-            echo "::error::Missing repository Actions settings:$missing"
+            echo "::error::Missing repository Actions settings (Variables or Secrets tab):$missing"
             exit 1
           fi
 
