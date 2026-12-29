@@ -17,23 +17,30 @@ bench install-app jalipartners
 
 ### Deployment
 
-Develop locally, push to GitHub, then deploy. GitHub carries the code; `bench backup` and
-restore carry the database and files.
+Develop locally, open a PR into `develop`, then release by merging `develop` into `main`.
+GitHub carries the code; `bench backup` and restore carry the database and files.
 
-Pushes to `develop` that pass CI trigger `deploy.yml`, which pulls on the server and clears
-the cache (see [CI/CD](#cicd)). Manual deployment as the `frappe` user remains available and
-is still the route for anything needing a migrate or a build:
+| Branch | Environment | Site |
+|---|---|---|
+| `develop` (default) | staging | `accountingstaging.jalikoi.rw` |
+| `main` | production | `accounting.jalikoi.rw` |
+
+A push to either branch runs CI; when CI passes, `deploy.yml` deploys that exact commit to the
+branch's environment: backup, `migrate`, `build --app jalipartners`, `clear-cache`, restart and
+a health check (see [CI/CD](#cicd)).
+
+Manual deployment as the `frappe` user remains available, e.g. when Actions is down:
 
 ```bash
-cd /var/www/frappe-bench/apps/jalipartners
+cd $BENCH_PATH/apps/jalipartners
 git pull
-cd /var/www/frappe-bench
-bench --site accounting.jalikoi.rw migrate
-bench restart          # prod: sudo supervisorctl restart all
+cd $BENCH_PATH
+bench --site $SITE backup
+bench --site $SITE migrate
+bench build --app jalipartners
+bench --site $SITE clear-cache
+bench restart          # or: sudo supervisorctl restart all
 ```
-
-Python-only changes (no fixtures, no schema) need only `clear-cache` + `restart`. Asset
-changes (`public/js`, `public/css`, images) need `bench build --app jalipartners`.
 
 ---
 
@@ -198,28 +205,91 @@ GitHub Actions, three workflows:
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `ci.yml` | push to `develop`, PRs | Installs the app and runs unit tests against MariaDB + Redis |
-| `linter.yml` | PRs | [Frappe Semgrep Rules](https://github.com/frappe/semgrep-rules) and [pip-audit](https://pypi.org/project/pip-audit/) |
-| `deploy.yml` | `workflow_run` after CI passes | `git pull` on the current branch, then `bench --site accounting.jalikoi.rw clear-cache`, then a health check |
+| `ci.yml` | push to `develop` or `main`, PRs | Installs the app on a fresh site and runs its tests against MariaDB + Redis |
+| `linter.yml` | PRs | pre-commit, [Frappe Semgrep Rules](https://github.com/frappe/semgrep-rules) and [pip-audit](https://pypi.org/project/pip-audit/) |
+| `deploy.yml` | CI passed on a **push** to `develop` / `main`; or by hand (Actions → Deploy → Run workflow) | Deploys to **staging** (`develop`) or **production** (`main`) |
 
-`deploy.yml` deliberately does **not** run `migrate` or `build`. Anything touching fixtures,
-schema or assets is deployed by hand as the `frappe` user.
+CI on a pull request never deploys. Merging the PR pushes to the target branch, which runs CI
+again and then deploys.
 
-**Deploy access.** A dedicated least-privilege user `ghdeploy` holds the Actions key, pinned to
-a root-owned deploy script by an SSH forced-command in `authorized_keys` plus a scoped sudoers
-rule. The `frappe` user is untouched and remains the manual-deployment route.
+**What a deploy does.** The job SSHes to the server and pipes it
+[`.github/deploy/remote-deploy.sh`](.github/deploy/remote-deploy.sh), which:
 
-Things the pipeline is sensitive to:
+1. refuses to continue if `apps/jalipartners` has uncommitted changes on the server;
+2. fetches the branch and checks out **the exact commit CI tested** (`git checkout -B <branch> <sha>`);
+3. `bench --site $SITE backup`, `migrate`, `build --app jalipartners`, `clear-cache`;
+4. runs the restart command (`bench restart` by default).
+
+Then the runner checks `https://$SITE/api/method/ping` answers 200 (six tries, 10 s apart).
+Deploys to one environment never overlap; a second one waits for the first.
+
+#### GitHub configuration
+
+Settings → Secrets and variables → **Actions**. Everything is repository-level, prefixed with
+the target: `STAGING_` for `develop`, `PRODUCTION_` for `main`.
+Each setting is read from the **Variables** tab first, then from a **secret** of the same name,
+so the non-sensitive ones may also be stored as secrets (they are then masked in logs).
+
+**Variables** tab → *New repository variable*:
+
+| Variable | Example | Notes |
+|---|---|---|
+| `STAGING_DEPLOY_HOST` | `68.183.211.76` | |
+| `STAGING_DEPLOY_USER` | `frappe` | a user that can run `bench` |
+| `STAGING_BENCH_PATH` | `/home/frappe/frappe-bench` | absolute path |
+| `STAGING_SITE_NAME` | `accountingstaging.jalikoi.rw` | also used for the health check |
+| `PRODUCTION_DEPLOY_HOST` | production server IP | |
+| `PRODUCTION_DEPLOY_USER` | `frappe` | |
+| `PRODUCTION_BENCH_PATH` | `/var/www/frappe-bench` | |
+| `PRODUCTION_SITE_NAME` | `accounting.jalikoi.rw` | |
+
+Optional, per prefix: `<PREFIX>_DEPLOY_PORT` (default `22`), `<PREFIX>_RESTART_COMMAND`
+(default `bench restart`, e.g. `sudo supervisorctl restart all`) and
+`<PREFIX>_DEPLOY_KNOWN_HOSTS` (output of `ssh-keyscan -H <host>`; scanned at deploy time if
+empty).
+
+**Secrets** tab → *New repository secret*:
+
+| Secret | Value |
+|---|---|
+| `STAGING_DEPLOY_SSH_KEY` | private key whose public key is in the staging user's `~/.ssh/authorized_keys` |
+| `PRODUCTION_DEPLOY_SSH_KEY` | the same for production |
+
+The SSH keys stay secrets: Actions variables are shown in plain text. A missing value fails the
+deploy at its first step with the list of what is missing; production never falls back to
+staging's settings.
+
+**No approval step.** Approval gates need GitHub *Environments*, which only a repository admin
+can create. Until then, merging the `develop` → `main` PR is the production release decision,
+so protect `main` with required reviews. If an admin later creates a `production` environment
+with required reviewers, add `environment: production` to the deploy job for production runs.
+
+#### Server requirements
+
+- `DEPLOY_USER` can run `bench` in `BENCH_PATH` and owns `apps/jalipartners` (or can write to
+  its `.git`; a root-owned `.git/objects` breaks `git fetch`).
+- The restart command works without a password over SSH: `bench restart` calls
+  `sudo supervisorctl`, so the user needs the sudoers rule from `bench setup sudoers`.
+- The server can `git fetch` from GitHub without a prompt: an **SSH remote with a deploy key**
+  (or an HTTPS remote with stored credentials). An HTTPS remote with no credential fails in a
+  non-interactive deploy.
+- A forced-command SSH user (`command=` in `authorized_keys`) ignores the script the workflow
+  sends; use a normal login user for `DEPLOY_USER`.
+
+#### Release flow
+
+1. Feature branch → PR into `develop` → checks green → merge → staging deploys.
+2. Check staging.
+3. PR `develop` → `main` → review → merge → CI → production deploys.
+
+To redeploy without a new commit (e.g. after fixing the server), use Actions → Deploy →
+*Run workflow* and pick the environment; it deploys the head of `develop` or `main`.
+
+#### Things the pipeline is sensitive to
 
 - `bench init` **must** include `--frappe-branch version-15`. Omit it and it silently pulls
   `develop`, which uses Python 3.12+ syntax and breaks against the v15 stack.
 - The apt package is **`mariadb-client`**, no version suffix, on newer Ubuntu runners.
-- The server's git remote must be **SSH, not HTTPS**. An HTTPS remote has no credential in a
-  non-interactive context and `git pull` fails inside the deploy script. The `frappe` user needs
-  its own GitHub deploy key, a `~/.ssh/config` entry, and GitHub's host fingerprint
-  pre-accepted.
-
-
-bench --site accountingstaging.jalikoi.rw migrate
-bench --site accountingstaging.jalikoi.rw clear-cache
-bench build   
+- `run-tests --app jalipartners` only runs this app's `before_tests` hook, so `hooks.py` points
+  it at ERPNext's (`erpnext.setup.utils.before_tests`), which sets up the empty test site.
+- The `CI` name in `ci.yml` must match `workflows: ["CI"]` in `deploy.yml`.

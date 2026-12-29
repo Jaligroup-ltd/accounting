@@ -3,7 +3,8 @@ name: CI
 on:
   push:
     branches:
-      - develop
+      - develop # passing runs deploy to staging (deploy.yml)
+      - main # passing runs deploy to production (deploy.yml)
   pull_request:
 
 concurrency:

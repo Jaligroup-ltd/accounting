@@ -1,48 +1,146 @@
-name: Deploy (pull + clear-cache)
+name: Deploy
 
-# Fires after ci.yml succeeds on main. No environment gate, no approval —
-# runs unattended.
+# develop -> staging, main -> production.
+#
+# Runs after the "CI" workflow passes on a push to develop or main (pull-request CI runs never
+# deploy), and deploys the exact commit CI tested. It can also be started by hand from the
+# Actions tab ("Run workflow") to redeploy the head of develop or main.
+#
+# Settings are repository Actions variables or secrets (Settings -> Secrets and variables ->
+# Actions), prefixed with the target: STAGING_ or PRODUCTION_. Each setting is read from the
+# Variables tab first, then from a secret of the same name.
+#   variables: <PREFIX>_DEPLOY_HOST, <PREFIX>_DEPLOY_USER, <PREFIX>_BENCH_PATH, <PREFIX>_SITE_NAME
+#              optional: <PREFIX>_DEPLOY_PORT (default 22),
+#                        <PREFIX>_RESTART_COMMAND (default "bench restart"),
+#                        <PREFIX>_DEPLOY_KNOWN_HOSTS (the server's ssh-keyscan line; scanned if empty)
+#   secret:    <PREFIX>_DEPLOY_SSH_KEY (private key of the deploy user; never a plain variable)
+# A missing value fails the deploy: production never falls back to staging's settings.
+
 on:
   workflow_run:
-    workflows: ["CI"]          # must match the `name:` field inside ci.yml exactly
+    workflows: ["CI"] # must match the `name:` in ci.yml
     types: [completed]
-    branches: [main]
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Where to deploy (staging = develop, production = main)"
+        type: choice
+        options: [staging, production]
+        default: staging
 
-concurrency:
-  group: production-deploy
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
-  deploy:
-    if: github.event.workflow_run.conclusion == 'success'
+  plan:
+    name: Plan
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.plan.outputs.environment }}
+      prefix: ${{ steps.plan.outputs.prefix }}
+      branch: ${{ steps.plan.outputs.branch }}
+      ref: ${{ steps.plan.outputs.ref }}
+    steps:
+      - id: plan
+        env:
+          INPUT_ENVIRONMENT: ${{ github.event.inputs.environment }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ -n "$INPUT_ENVIRONMENT" ]; then
+            environment="$INPUT_ENVIRONMENT"
+            branch=$([ "$environment" = production ] && echo main || echo develop)
+            ref="$branch"
+          else
+            branch="$RUN_BRANCH"
+            environment=$([ "$branch" = main ] && echo production || echo staging)
+            ref="$RUN_SHA"
+          fi
+          prefix=$(echo "$environment" | tr '[:lower:]' '[:upper:]')
+          echo "Deploying $branch ($ref) to $environment"
+          {
+            echo "environment=$environment"
+            echo "prefix=$prefix"
+            echo "branch=$branch"
+            echo "ref=$ref"
+          } >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy to ${{ needs.plan.outputs.environment }}
+    needs: plan
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-${{ needs.plan.outputs.environment }}
+      cancel-in-progress: false
+    env:
+      BRANCH: ${{ needs.plan.outputs.branch }}
+      DEPLOY_HOST: ${{ (vars[format('{0}_DEPLOY_HOST', needs.plan.outputs.prefix)] || secrets[format('{0}_DEPLOY_HOST', needs.plan.outputs.prefix)]) }}
+      DEPLOY_USER: ${{ (vars[format('{0}_DEPLOY_USER', needs.plan.outputs.prefix)] || secrets[format('{0}_DEPLOY_USER', needs.plan.outputs.prefix)]) }}
+      DEPLOY_PORT: ${{ (vars[format('{0}_DEPLOY_PORT', needs.plan.outputs.prefix)] || secrets[format('{0}_DEPLOY_PORT', needs.plan.outputs.prefix)]) || '22' }}
+      DEPLOY_KNOWN_HOSTS: ${{ (vars[format('{0}_DEPLOY_KNOWN_HOSTS', needs.plan.outputs.prefix)] || secrets[format('{0}_DEPLOY_KNOWN_HOSTS', needs.plan.outputs.prefix)]) }}
+      BENCH_PATH: ${{ (vars[format('{0}_BENCH_PATH', needs.plan.outputs.prefix)] || secrets[format('{0}_BENCH_PATH', needs.plan.outputs.prefix)]) }}
+      SITE_NAME: ${{ (vars[format('{0}_SITE_NAME', needs.plan.outputs.prefix)] || secrets[format('{0}_SITE_NAME', needs.plan.outputs.prefix)]) }}
+      RESTART_COMMAND: ${{ (vars[format('{0}_RESTART_COMMAND', needs.plan.outputs.prefix)] || secrets[format('{0}_RESTART_COMMAND', needs.plan.outputs.prefix)]) || 'bench restart' }}
 
     steps:
+      - name: Check configuration
+        env:
+          PREFIX: ${{ needs.plan.outputs.prefix }}
+          HAS_KEY: ${{ secrets[format('{0}_DEPLOY_SSH_KEY', needs.plan.outputs.prefix)] != '' }}
+        run: |
+          missing=""
+          for name in DEPLOY_HOST DEPLOY_USER BENCH_PATH SITE_NAME; do
+            [ -n "${!name}" ] || missing="$missing ${PREFIX}_$name"
+          done
+          [ "$HAS_KEY" = "true" ] || missing="$missing ${PREFIX}_DEPLOY_SSH_KEY(secret)"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository Actions settings (Variables or Secrets tab):$missing"
+            exit 1
+          fi
+
+      - name: Checkout the commit to deploy
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+
+      - name: Resolve commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Set up SSH
         uses: webfactory/ssh-agent@v0.9.0
         with:
-          ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          ssh-private-key: ${{ secrets[format('{0}_DEPLOY_SSH_KEY', needs.plan.outputs.prefix)] }}
 
-      - name: Add server to known_hosts
+      - name: Trust the server's host key
         run: |
           mkdir -p ~/.ssh
-          ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
+          if [ -n "$DEPLOY_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$DEPLOY_PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          fi
 
-      - name: Pull current branch and clear cache
+      - name: Deploy on the server
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} "
-            set -e
-            cd ${{ secrets.BENCH_PATH }}/apps/jalipartners/jalipartners
-            git pull
-            cd ${{ secrets.BENCH_PATH }}
-            bench --site ${{ secrets.SITE_NAME }} clear-cache
-          "
+          ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+            bash -s -- "$(printf '%q' "$BENCH_PATH")" "$(printf '%q' "$SITE_NAME")" \
+            "$(printf '%q' "$BRANCH")" "$SHA" "$(printf '%q' "$RESTART_COMMAND")" \
+            < .github/deploy/remote-deploy.sh
 
       - name: Health check
         run: |
-          status=$(curl -s -o /dev/null -w "%{http_code}" https://${{ secrets.SITE_NAME }})
-          echo "Site responded with HTTP $status"
-          if [ "$status" -ge 400 ] || [ "$status" -eq 000 ]; then
-            echo "::error::Health check failed after deploy (HTTP $status)."
-            exit 1
-          fi
+          for attempt in 1 2 3 4 5 6; do
+            status=$(curl -s -o /dev/null -w "%{http_code}" "https://$SITE_NAME/api/method/ping" || true)
+            echo "Attempt $attempt: HTTP $status"
+            [ "$status" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "::error::https://$SITE_NAME/api/method/ping did not answer 200 after the deploy."
+          exit 1
