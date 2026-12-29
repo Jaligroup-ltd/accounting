@@ -48,13 +48,13 @@ def _phone(raw):
 
 @frappe.whitelist()
 def generate_ebm_invoice(
-	sales_invoice,
-	purchase_code=None,
-	customer_tin=None,
-	customer_phone=None,
-	customer_email=None,
-	send_sms=0,
-	send_email=0,
+	sales_invoice: str,
+	purchase_code: str | None = None,
+	customer_tin: str | None = None,
+	customer_phone: str | None = None,
+	customer_email: str | None = None,
+	send_sms: int | str = 0,
+	send_email: int | str = 0,
 ):
 	for fieldname in ("custom_ebm_invoice_number", "custom_ebm_invoice_id"):
 		if not frappe.db.has_column("Sales Invoice", fieldname):

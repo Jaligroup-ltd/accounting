@@ -41,12 +41,12 @@ def get_uncoded_transactions(bank_account, from_date, to_date, search=None):
 
 @frappe.whitelist()
 def bulk_cash_code(
-	transactions,
-	account,
-	party_type=None,
-	party=None,
-	mode_of_payment=None,
-	entry_type="Bank Entry",
+	transactions: str | list,
+	account: str,
+	party_type: str | None = None,
+	party: str | None = None,
+	mode_of_payment: str | None = None,
+	entry_type: str = "Bank Entry",
 ):
 	names = json.loads(transactions) if isinstance(transactions, str) else transactions
 	if not names:

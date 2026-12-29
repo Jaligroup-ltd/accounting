@@ -67,7 +67,7 @@ def _resolve_company(company=None):
 
 
 @frappe.whitelist()
-def ping(company=None):
+def ping(company: str | None = None):
 	"""Connectivity, auth, and a configuration report for one company."""
 	_guard()
 
@@ -119,7 +119,7 @@ def list_companies():
 
 
 @frappe.whitelist()
-def get_credentials(company=None):
+def get_credentials(company: str | None = None):
 	"""Return one company's feeds.
 
 	Response shape:
@@ -172,7 +172,7 @@ def get_credentials(company=None):
 
 
 @frappe.whitelist()
-def get_fingerprints(company=None):
+def get_fingerprints(company: str | None = None):
 	"""The same keys with hashes instead of secrets - safe to log.
 
 	Use it to answer "did someone change a password since the last good run?"

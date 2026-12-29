@@ -29,7 +29,7 @@ def _cfg(name, default=None):
 # ---------------------------------------------------------------------------
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def sync_items_from_huza():
 	frappe.has_permission("Item", "create", throw=True)
 	frappe.enqueue(

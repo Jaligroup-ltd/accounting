@@ -24,7 +24,7 @@ def test_connection():
 	try:
 		me = VatAnnexureClient.from_settings().me()
 	except VatAnnexureApiError as error:
-		_set_status(_("Failed: {0}").format(error))
+		_set_status(_("Failed: {0}").format(str(error)))
 		raise
 
 	if not me["can"]["manage_companies"] or not me["can"]["prepare_annexures"]:
@@ -44,4 +44,5 @@ def _set_status(message):
 	frappe.db.set_single_value(
 		"VAT Annexure Connection", "connection_status", f"{now_datetime():%Y-%m-%d %H:%M} — {message}"
 	)
-	frappe.db.commit()  # keep the result even when the request then fails
+	# The status must be kept even when the request then fails (test_connection re-raises).
+	frappe.db.commit()  # nosemgrep

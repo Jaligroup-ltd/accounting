@@ -58,7 +58,7 @@ def get_bank_feeds():
 
 
 @frappe.whitelist()
-def feed_label_for_account(bank_account):
+def feed_label_for_account(bank_account: str):
 	"""Return the feed's label for a Bank Account, or None if it has no feed.
 	The Client Script uses this to show/hide the Fetch button per selected account."""
 	key = _feed_for_account(bank_account)
@@ -66,7 +66,7 @@ def feed_label_for_account(bank_account):
 
 
 @frappe.whitelist()
-def trigger_fetch_for_account(bank_account, from_date=None, to_date=None):
+def trigger_fetch_for_account(bank_account: str, from_date: str | None = None, to_date: str | None = None):
 	"""Resolve the feed from the selected Bank Account and queue its fetch."""
 	key = _feed_for_account(bank_account)
 	if not key:
@@ -74,8 +74,8 @@ def trigger_fetch_for_account(bank_account, from_date=None, to_date=None):
 	return trigger_fetch(key, from_date=from_date, to_date=to_date)
 
 
-@frappe.whitelist()
-def trigger_fetch(bank, from_date=None, to_date=None):
+@frappe.whitelist(methods=["POST"])
+def trigger_fetch(bank: str, from_date: str | None = None, to_date: str | None = None):
 	"""Queue a fetch for `bank`. Returns immediately; completion arrives via realtime."""
 	if bank not in BANK_FEEDS:
 		frappe.throw(f"Unknown bank feed: {bank}")
