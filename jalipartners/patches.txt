@@ -1,9 +1,12 @@
 [pre_model_sync]
 # Patches added in this section will be executed before doctypes are migrated
 # Read docs to understand patches: https://frappeframework.com/docs/v14/user/en/database-migrations
+jalipartners.patches.rename_vat_annexure_settings_to_connection
 
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
 # Patches added in this section will be executed after doctypes are migrated
 jalipartners.patches.add_ebm_fields_to_sales_invoice
 jalipartners.patches.add_ebm_invoice_id_to_sales_invoice
+jalipartners.patches.rra_vat_annexure_custom_period
+jalipartners.patches.vat_annexure_company_admins_only

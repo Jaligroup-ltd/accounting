@@ -102,6 +102,4 @@ def block_super_staff_delete(doc, method=None):
 def block_super_staff_cancel(doc, method=None):
 	"""Server-side backstop: Super Staff can never cancel submitted documents."""
 	if _is_restricted_super_staff():
-		frappe.throw(
-			_("Super Staff users cannot cancel submitted documents."), frappe.PermissionError
-		)
+		frappe.throw(_("Super Staff users cannot cancel submitted documents."), frappe.PermissionError)

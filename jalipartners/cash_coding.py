@@ -1,10 +1,10 @@
 import json
 
 import frappe
-from frappe import _
 from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import (
 	create_journal_entry_bts,
 )
+from frappe import _
 
 MAX_SYNC_ROWS = 40
 
@@ -41,12 +41,12 @@ def get_uncoded_transactions(bank_account, from_date, to_date, search=None):
 
 @frappe.whitelist()
 def bulk_cash_code(
-	transactions,
-	account,
-	party_type=None,
-	party=None,
-	mode_of_payment=None,
-	entry_type="Bank Entry",
+	transactions: str | list,
+	account: str,
+	party_type: str | None = None,
+	party: str | None = None,
+	mode_of_payment: str | None = None,
+	entry_type: str = "Bank Entry",
 ):
 	names = json.loads(transactions) if isinstance(transactions, str) else transactions
 	if not names:
@@ -56,9 +56,7 @@ def bulk_cash_code(
 		frappe.throw(_("Not permitted to create Journal Entries"))
 
 	if frappe.db.get_value("Account", account, "account_type") in ("Receivable", "Payable"):
-		frappe.throw(
-			_("Cash coding cannot post to receivable or payable accounts — these need a party.")
-		)
+		frappe.throw(_("Cash coding cannot post to receivable or payable accounts — these need a party."))
 
 	if len(names) > MAX_SYNC_ROWS:
 		frappe.enqueue(
@@ -75,9 +73,7 @@ def bulk_cash_code(
 		)
 		return {"queued": True, "count": len(names)}
 
-	return _run_bulk_cash_code(
-		names, account, party_type, party, mode_of_payment, entry_type
-	)
+	return _run_bulk_cash_code(names, account, party_type, party, mode_of_payment, entry_type)
 
 
 def _run_bulk_cash_code(

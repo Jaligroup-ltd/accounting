@@ -51,6 +51,11 @@ SUPER_STAFF_BLOCKED_DOCTYPES = {
 	"System Settings",
 	"Bank Credential",
 	"Deleted Document",
+	# Their permissions live in the doctypes themselves: VAT Annexure Company (myRRA
+	# credentials) gives Super Staff read and write; VAT Annexure Connection (the app's token)
+	# is Super Admin and System Manager only
+	"VAT Annexure Company",
+	"VAT Annexure Connection",
 }
 # Global settings doctypes Super Staff may read but never change
 SUPER_STAFF_SETTINGS_READ_ONLY = {
@@ -250,9 +255,7 @@ def sync_super_staff_report_page_access():
 			pluck="parent",
 		)
 		if custom_parents:
-			names.update(
-				frappe.get_all("Custom Role", filters={"name": ["in", custom_parents]}, pluck=field)
-			)
+			names.update(frappe.get_all("Custom Role", filters={"name": ["in", custom_parents]}, pluck=field))
 
 		changed = 0
 		for name in names:
@@ -287,6 +290,8 @@ def sync_super_staff_report_page_access():
 			changed += 1
 
 		print(f"  Super Staff {target_doctype} access: {changed} updated")
+
+
 def setup_super_staff_role_profile():
 	"""Create the Super Staff Role Profile (the Super Staff role only). Idempotent."""
 	if frappe.db.exists("Role Profile", SUPER_STAFF_ROLE):

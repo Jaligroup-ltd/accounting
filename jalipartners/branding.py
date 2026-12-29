@@ -2,22 +2,19 @@ import frappe
 
 BRANDING_LOGO = "/assets/jalipartners/images/jali_partners_transparent.png"
 
+
 def rename_pos_workspace():
-    old_name = "POS Awesome"
-    new_name = "Our POS"
+	old_name = "POS Awesome"
+	new_name = "Our POS"
 
-    # If the new Workspace already exists, nothing to do
-    if frappe.db.exists("Workspace", new_name):
-        return
+	# If the new Workspace already exists, nothing to do
+	if frappe.db.exists("Workspace", new_name):
+		return
 
-    # Rename only if the old Workspace exists
-    if frappe.db.exists("Workspace", old_name):
-        frappe.rename_doc(
-            "Workspace",
-            old_name,
-            new_name,
-            force=True
-        )
+	# Rename only if the old Workspace exists
+	if frappe.db.exists("Workspace", old_name):
+		frappe.rename_doc("Workspace", old_name, new_name, force=True)
+
 
 def apply_branding():
 	"""Ensure Website Settings and Navbar Settings always point to the Jali logo.

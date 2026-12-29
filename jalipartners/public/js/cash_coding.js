@@ -159,55 +159,47 @@ class CashCoding {
 		const selected = this.get_selected();
 		const account = this.dialog.get_value("account");
 
-		frappe.confirm(
-			__("Code {0} transactions to {1}?", [selected.length, account]),
-			() => {
-				frappe.call({
-					method: "jalipartners.cash_coding.bulk_cash_code",
-					args: { transactions: selected, account: account },
-					freeze: true,
-					freeze_message: __("Coding {0} transactions...", [selected.length]),
-					callback: (r) => {
-						const res = r.message || {};
+		frappe.confirm(__("Code {0} transactions to {1}?", [selected.length, account]), () => {
+			frappe.call({
+				method: "jalipartners.cash_coding.bulk_cash_code",
+				args: { transactions: selected, account: account },
+				freeze: true,
+				freeze_message: __("Coding {0} transactions...", [selected.length]),
+				callback: (r) => {
+					const res = r.message || {};
 
-						if (res.queued) {
-							frappe.show_alert({
-								message: __("Queued {0} transactions", [res.count]),
-								indicator: "blue",
-							});
-							this.dialog.hide();
-							return;
-						}
+					if (res.queued) {
+						frappe.show_alert({
+							message: __("Queued {0} transactions", [res.count]),
+							indicator: "blue",
+						});
+						this.dialog.hide();
+						return;
+					}
 
-						const failed = res.failed || [];
-						frappe.msgprint({
-							title: __("Cash Coding Complete"),
-							indicator: failed.length ? "orange" : "green",
-							message: `
-								<p>${__("Coded {0} of {1}.", [
-									(res.created || []).length,
-									selected.length,
-								])}</p>
+					const failed = res.failed || [];
+					frappe.msgprint({
+						title: __("Cash Coding Complete"),
+						indicator: failed.length ? "orange" : "green",
+						message: `
+								<p>${__("Coded {0} of {1}.", [(res.created || []).length, selected.length])}</p>
 								${
 									failed.length
 										? `<p>${__("Failed")}: ${frappe.utils.escape_html(
 												failed.join(", ")
 										  )}</p>
-										   <p class="text-muted">${__(
-												"See Error Log for details."
-										   )}</p>`
+										   <p class="text-muted">${__("See Error Log for details.")}</p>`
 										: ""
 								}
 							`,
-						});
+					});
 
-						// Refresh the list in place so the user can keep coding.
-						this.load_rows();
-						this.refresh_tool();
-					},
-				});
-			}
-		);
+					// Refresh the list in place so the user can keep coding.
+					this.load_rows();
+					this.refresh_tool();
+				},
+			});
+		});
 	}
 
 	refresh_tool() {
